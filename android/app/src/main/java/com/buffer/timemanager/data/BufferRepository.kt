@@ -239,9 +239,13 @@ class BufferRepository(
 
     // ---------------------------------------------------------------- 标签
 
-    suspend fun addTag(name: String, color: Long) {
+    /** 新建标签，返回新行的 id —— 「记一笔」里要立刻把新标签选中。 */
+    suspend fun addTag(name: String, color: Long): Long =
         tagDao.insert(Tag(name = name, color = color, sortOrder = tagDao.count()))
-    }
+
+    /** 新建标签并自动取下一个调色板颜色（[TagPalette] 顺序循环）。 */
+    suspend fun addTagWithNextColor(name: String): Long =
+        addTag(name, TagPalette.colorFor(tagDao.count()))
 
     suspend fun updateTag(tag: Tag) = tagDao.update(tag)
 
@@ -363,14 +367,9 @@ class BufferRepository(
     suspend fun seedIfFirstRun() {
         if (settings.get().hasSeenOnboarding) return
         if (tagDao.count() == 0) {
-            listOf(
-                "工作" to 0xFF4A6FA5L,
-                "生活" to 0xFF4FAE7EL,
-                "健康" to 0xFFE08A47L,
-                "社交" to 0xFF8E6BA8L,
-                "家务" to 0xFFC4A24CL
-            ).forEachIndexed { index, (name, color) ->
-                tagDao.insert(Tag(name = name, color = color, sortOrder = index))
+            // 种子标签的颜色就是 [TagPalette] 本身：以后「新建标签」挑色从同一份表里循环
+            listOf("工作", "生活", "健康", "社交", "家务").forEachIndexed { index, name ->
+                tagDao.insert(Tag(name = name, color = TagPalette.colorFor(index), sortOrder = index))
             }
         }
         val today = Clock.today().toEpochDay()

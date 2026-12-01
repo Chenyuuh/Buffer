@@ -164,3 +164,25 @@ object ReminderOffset {
         else -> "提前 $minutes 分钟"
     }
 }
+
+/**
+ * 标签调色板：就是首启种子用的那 5 个颜色（见 [BufferRepository.seedIfFirstRun]），
+ * 新建标签时按 `已有标签数 % 5` 轮流取，颜色自然铺开。
+ *
+ * 只此一份：别在 UI 或别的文件里再抄一遍色值，否则「新建」出来的颜色会和种子色对不上。
+ */
+object TagPalette {
+    val colors = listOf(
+        0xFF4A6FA5L, // 工作蓝
+        0xFF4FAE7EL, // 生活绿
+        0xFFE08A47L, // 健康橙
+        0xFF8E6BA8L, // 社交紫
+        0xFFC4A24CL, // 家务金
+    )
+
+    /** 按序号循环取色；负数也能取到合法下标。 */
+    fun colorFor(index: Int): Long {
+        val i = ((index % colors.size) + colors.size) % colors.size
+        return colors[i]
+    }
+}

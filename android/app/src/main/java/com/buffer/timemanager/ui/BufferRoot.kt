@@ -184,6 +184,9 @@ private data class LogForm(
     val fuzzyId: Long?,
 )
 
+/** 「记一笔」里排在「未分类」后面的最近标签个数。 */
+private const val RECENT_TAG_LIMIT = 3
+
 /**
  * 全 App 的唯一入口。这里只做三件事：
  * 1. 把仓库的 Flow 收集成列表；
@@ -227,6 +230,19 @@ fun BufferRoot(
     val exacts by repo.allExacts.collectAsStateWithLifecycle(initialValue = emptyList())
     val fuzzies by repo.allFuzzies.collectAsStateWithLifecycle(initialValue = emptyList())
     val logs by repo.allLogs.collectAsStateWithLifecycle(initialValue = emptyList())
+    // 「最近用过的标签」：按 occurredAt 倒序扫日志，取前 3 个去重后的非空 tagId。
+    // 只认还活着的标签（删掉的标签不该在弹窗里留一个空胶囊）。
+    // 在这里算好、以参数交给 LogDialog：弹窗内不再订阅第二条 allLogs，排序只做一次。
+    val recentTagIds = remember(logs, tags) {
+        val alive = tags.mapTo(HashSet()) { it.id }
+        val seen = LinkedHashSet<Long>()
+        for (log in logs.sortedByDescending { it.occurredAt }) {
+            val id = log.tagId ?: continue
+            if (id !in alive || !seen.add(id)) continue
+            if (seen.size == RECENT_TAG_LIMIT) break
+        }
+        seen.toList()
+    }
     val todos by repo.todos.collectAsStateWithLifecycle(initialValue = emptyList())
     // null = 数据还没读回来。故意不用 AppSettings() 占位：占位会让教程在第 1 帧
     // 读到 hasSeenOnboarding=false 而闪一下，老用户每次冷启动都会看到。
@@ -1007,6 +1023,14 @@ fun BufferRoot(
             initialTitle = form.title,
             initialMinutes = form.minutes,
             initialTagId = form.tagId,
+            recentTagIds = recentTagIds,
+            // 新建标签：写库拿到新 id 再回填选中，颜色由 repo 按调色板顺序取
+            onCreateTag = { name, onCreated ->
+                scope.launch {
+                    val id = repo.addTagWithNextColor(name)
+                    onCreated(id)
+                }
+            },
             onDismiss = { logForm = null },
             onSave = { content, minutes, tagId ->
                 scope.launch {

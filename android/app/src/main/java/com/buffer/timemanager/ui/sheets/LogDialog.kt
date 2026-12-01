@@ -18,14 +18,23 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.buffer.timemanager.data.Tag
 import com.buffer.timemanager.ui.components.BufferTextField
-import com.buffer.timemanager.ui.components.DurationSelector
-import com.buffer.timemanager.ui.components.TagSelector
+import com.buffer.timemanager.ui.components.DurationPicker
+import com.buffer.timemanager.ui.components.LogTagPicker
 import com.buffer.timemanager.ui.components.TapAnchor
 
 /**
  * 记一笔：做完之后补一条日志。
  *
  * 只有三个字段（做了什么 / 多久 / 标签），默认值全部预填，回车就能存。
+ *
+ * 时长和标签都用「换行胶囊 + 就地展开输入框」：[DurationPicker] / [LogTagPicker]。
+ * 弹窗仍然是 DialogShell 的三段式（固定标题 / 可滚内容 / 固定按钮），所以标签多到换三四行
+ * 时，「记下来」和「先不记」也不会被顶出屏幕 —— 内容是滚的，按钮是钉住的。
+ *
+ * @param recentTagIds BufferRoot 从 allLogs 里算好的「最近用过的标签」（最多 3 个，新的在前）。
+ *   不在这里再订阅一条数据流：弹窗不该为了一份排序去重新收集全表日志。
+ * @param onCreateTag 新建标签。签名里的回调把新行 id 交回来，用于建完立刻选中；
+ *   为空表示禁止新建（正常入口永远给得到）。
  */
 @Composable
 fun LogDialog(
@@ -36,6 +45,8 @@ fun LogDialog(
     onSave: (content: String, minutes: Int, tagId: Long?) -> Unit,
     onDismiss: () -> Unit,
     anchor: TapAnchor? = null,
+    recentTagIds: List<Long> = emptyList(),
+    onCreateTag: ((name: String, onCreated: (Long) -> Unit) -> Unit)? = null,
 ) {
     var content by remember { mutableStateOf(initialTitle) }
     var minutes by remember { mutableStateOf(initialMinutes) }
@@ -82,10 +93,16 @@ fun LogDialog(
         Spacer(Modifier.height(14.dp))
         DialogFieldLabel("花了多久")
         Spacer(Modifier.height(6.dp))
-        DurationSelector(minutes = minutes, onChange = { minutes = it })
+        DurationPicker(minutes = minutes, onChange = { minutes = it })
         Spacer(Modifier.height(14.dp))
         DialogFieldLabel("标签")
         Spacer(Modifier.height(6.dp))
-        TagSelector(tags = tags, selectedId = tagId, onSelect = { tagId = it })
+        LogTagPicker(
+            tags = tags,
+            selectedTagId = tagId,
+            recentTagIds = recentTagIds,
+            onSelect = { tagId = it },
+            onCreateTag = onCreateTag,
+        )
     }
 }

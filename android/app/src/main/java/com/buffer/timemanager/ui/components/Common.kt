@@ -87,6 +87,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -672,6 +673,11 @@ fun PillButton(
             fontWeight = FontWeight.SemiBold,
             color = textColor,
             textAlign = TextAlign.Center,
+            // 胶囊里的字绝不折行：换行会把行高撑成两倍、把整行胶囊顶出屏幕。
+            // 真放不下就省略号 —— 视觉上仍然是「一颗胶囊」。
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -769,6 +775,8 @@ fun BufferTextField(
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     isError: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
+    // 数字输入框（自定义时长）要靠右对齐：默认 Start 会让 76dp 的窄框里的数字左右跳
+    textAlign: TextAlign = TextAlign.Start,
     onFocusChanged: ((Boolean) -> Unit)? = null,
 ) {
     val dark = LocalIsDarkTheme.current
@@ -798,6 +806,7 @@ fun BufferTextField(
         fontSize = 16.sp,
         lineHeight = 20.sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false),
+        textAlign = textAlign,
         color = MaterialTheme.colorScheme.onSurface,
     )
 
