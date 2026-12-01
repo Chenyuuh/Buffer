@@ -1,0 +1,482 @@
+[
+ {
+  "name": "00–02 深夜",
+  "top": "#EDF0F7",
+  "bottom": "#F7F9FD",
+  "darkTop": "#10121A",
+  "darkBottom": "#07080C",
+  "washes": [
+   {
+    "color": "#B6C1DC",
+    "cx": 0.5,
+    "cy": 0.4,
+    "r": 0.8,
+    "a": 0.2,
+    "eff": 0.27,
+    "dark": "#6F747F"
+   }
+  ],
+  "bands": 2,
+  "bandAlpha": 0.035,
+  "bandWidth": 0.12,
+  "bandAngle": 0,
+  "stars": 26,
+  "starAlpha": 0.05,
+  "ripples": 0,
+  "rippleInterval": 0,
+  "rippleAlpha": 0,
+  "vein": 0
+ },
+ {
+  "name": "02–04 黎明前",
+  "top": "#E8EDF6",
+  "bottom": "#F5F7FC",
+  "darkTop": "#0E1018",
+  "darkBottom": "#06070A",
+  "washes": [
+   {
+    "color": "#B9C2DE",
+    "cx": 0.3,
+    "cy": 0.48,
+    "r": 0.7,
+    "a": 0.2,
+    "eff": 0.27,
+    "dark": "#6F747F"
+   },
+   {
+    "color": "#CBD2E6",
+    "cx": 0.76,
+    "cy": 0.3,
+    "r": 0.6,
+    "a": 0.14,
+    "eff": 0.189,
+    "dark": "#797D85"
+   }
+  ],
+  "bands": 2,
+  "bandAlpha": 0.04,
+  "bandWidth": 0.12,
+  "bandAngle": 0,
+  "stars": 14,
+  "starAlpha": 0.04,
+  "ripples": 0,
+  "rippleInterval": 0,
+  "rippleAlpha": 0,
+  "vein": 0
+ },
+ {
+  "name": "04–06 晨曦",
+  "top": "#F7E6E7",
+  "bottom": "#FCF2EF",
+  "darkTop": "#241C22",
+  "darkBottom": "#100C10",
+  "washes": [
+   {
+    "color": "#E3B7BC",
+    "cx": 0.5,
+    "cy": 0.56,
+    "r": 0.9,
+    "a": 0.3,
+    "eff": 0.34,
+    "dark": "#866F6D"
+   },
+   {
+    "color": "#F0CDC6",
+    "cx": 0.22,
+    "cy": 0.3,
+    "r": 0.7,
+    "a": 0.22,
+    "eff": 0.297,
+    "dark": "#8A7B75"
+   },
+   {
+    "color": "#EFDCC2",
+    "cx": 0.82,
+    "cy": 0.74,
+    "r": 0.68,
+    "a": 0.18,
+    "eff": 0.243,
+    "dark": "#887F6F"
+   }
+  ],
+  "bands": 3,
+  "bandAlpha": 0.06,
+  "bandWidth": 0.16,
+  "bandAngle": 0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 1,
+  "rippleInterval": 8.0,
+  "rippleAlpha": 0.04,
+  "vein": 0
+ },
+ {
+  "name": "06–08 清晨",
+  "top": "#E8F0F4",
+  "bottom": "#F6FAF8",
+  "darkTop": "#14181C",
+  "darkBottom": "#0A0C0E",
+  "washes": [
+   {
+    "color": "#B4CFE0",
+    "cx": 0.45,
+    "cy": 0.42,
+    "r": 0.9,
+    "a": 0.3,
+    "eff": 0.34,
+    "dark": "#737D82"
+   },
+   {
+    "color": "#CFE4EC",
+    "cx": 0.16,
+    "cy": 0.7,
+    "r": 0.7,
+    "a": 0.2,
+    "eff": 0.27,
+    "dark": "#79827E"
+   },
+   {
+    "color": "#DCEBE4",
+    "cx": 0.86,
+    "cy": 0.24,
+    "r": 0.64,
+    "a": 0.16,
+    "eff": 0.216,
+    "dark": "#808683"
+   }
+  ],
+  "bands": 4,
+  "bandAlpha": 0.05,
+  "bandWidth": 0.18,
+  "bandAngle": 0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 2,
+  "rippleInterval": 7.0,
+  "rippleAlpha": 0.05,
+  "vein": 0
+ },
+ {
+  "name": "08–10 上午",
+  "top": "#EBF4E7",
+  "bottom": "#F8FCF3",
+  "darkTop": "#121614",
+  "darkBottom": "#080A09",
+  "washes": [
+   {
+    "color": "#ABCD9B",
+    "cx": 0.5,
+    "cy": 0.44,
+    "r": 0.95,
+    "a": 0.32,
+    "eff": 0.34,
+    "dark": "#737D6F"
+   },
+   {
+    "color": "#C6DDB4",
+    "cx": 0.18,
+    "cy": 0.2,
+    "r": 0.76,
+    "a": 0.22,
+    "eff": 0.297,
+    "dark": "#7B8276"
+   },
+   {
+    "color": "#D8E6C4",
+    "cx": 0.86,
+    "cy": 0.8,
+    "r": 0.8,
+    "a": 0.18,
+    "eff": 0.243,
+    "dark": "#82867B"
+   }
+  ],
+  "bands": 2,
+  "bandAlpha": 0.04,
+  "bandWidth": 0.12,
+  "bandAngle": 0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 2,
+  "rippleInterval": 6.0,
+  "rippleAlpha": 0.05,
+  "vein": 0.04
+ },
+ {
+  "name": "10–12 正午前",
+  "top": "#F2F6E6",
+  "bottom": "#FBFDF3",
+  "darkTop": "#15170F",
+  "darkBottom": "#0A0B08",
+  "washes": [
+   {
+    "color": "#CFD9A8",
+    "cx": 0.5,
+    "cy": 0.42,
+    "r": 0.9,
+    "a": 0.28,
+    "eff": 0.34,
+    "dark": "#828679"
+   },
+   {
+    "color": "#E2E7C2",
+    "cx": 0.8,
+    "cy": 0.76,
+    "r": 0.7,
+    "a": 0.18,
+    "eff": 0.243,
+    "dark": "#86877E"
+   }
+  ],
+  "bands": 2,
+  "bandAlpha": 0.04,
+  "bandWidth": 0.12,
+  "bandAngle": 0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 3,
+  "rippleInterval": 4.5,
+  "rippleAlpha": 0.06,
+  "vein": 0
+ },
+ {
+  "name": "12–14 正午",
+  "top": "#F2F6EA",
+  "bottom": "#FBFDF3",
+  "darkTop": "#171A14",
+  "darkBottom": "#0B0C0A",
+  "washes": [
+   {
+    "color": "#EFD79F",
+    "cx": 0.55,
+    "cy": 0.34,
+    "r": 0.92,
+    "a": 0.3,
+    "eff": 0.34,
+    "dark": "#8F897B"
+   }
+  ],
+  "bands": 2,
+  "bandAlpha": 0.04,
+  "bandWidth": 0.12,
+  "bandAngle": 0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 3,
+  "rippleInterval": 4.0,
+  "rippleAlpha": 0.1,
+  "vein": 0
+ },
+ {
+  "name": "14–16 午后",
+  "top": "#F3EDDD",
+  "bottom": "#FCF8ED",
+  "darkTop": "#181510",
+  "darkBottom": "#0C0A08",
+  "washes": [
+   {
+    "color": "#D9BC8C",
+    "cx": 0.5,
+    "cy": 0.56,
+    "r": 0.95,
+    "a": 0.3,
+    "eff": 0.34,
+    "dark": "#7F7563"
+   },
+   {
+    "color": "#EBD5B6",
+    "cx": 0.2,
+    "cy": 0.26,
+    "r": 0.7,
+    "a": 0.2,
+    "eff": 0.27,
+    "dark": "#867E71"
+   },
+   {
+    "color": "#F0E2C8",
+    "cx": 0.84,
+    "cy": 0.78,
+    "r": 0.66,
+    "a": 0.16,
+    "eff": 0.216,
+    "dark": "#878277"
+   }
+  ],
+  "bands": 3,
+  "bandAlpha": 0.05,
+  "bandWidth": 0.16,
+  "bandAngle": 18.0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 2,
+  "rippleInterval": 6.0,
+  "rippleAlpha": 0.05,
+  "vein": 0
+ },
+ {
+  "name": "16–18 斜阳",
+  "top": "#F7E7DB",
+  "bottom": "#FDF5EE",
+  "darkTop": "#1C1512",
+  "darkBottom": "#0E0A09",
+  "washes": [
+   {
+    "color": "#D89F7E",
+    "cx": 0.5,
+    "cy": 0.6,
+    "r": 0.95,
+    "a": 0.32,
+    "eff": 0.34,
+    "dark": "#795D4E"
+   },
+   {
+    "color": "#E9C0A6",
+    "cx": 0.24,
+    "cy": 0.34,
+    "r": 0.7,
+    "a": 0.22,
+    "eff": 0.297,
+    "dark": "#826D5F"
+   },
+   {
+    "color": "#F0D6C2",
+    "cx": 0.82,
+    "cy": 0.2,
+    "r": 0.62,
+    "a": 0.16,
+    "eff": 0.216,
+    "dark": "#86786D"
+   }
+  ],
+  "bands": 4,
+  "bandAlpha": 0.06,
+  "bandWidth": 0.18,
+  "bandAngle": 0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 2,
+  "rippleInterval": 5.5,
+  "rippleAlpha": 0.05,
+  "vein": 0.03
+ },
+ {
+  "name": "18–20 黄昏",
+  "top": "#F6E3EA",
+  "bottom": "#FDF3F6",
+  "darkTop": "#201520",
+  "darkBottom": "#0F0A0F",
+  "washes": [
+   {
+    "color": "#CF9DB6",
+    "cx": 0.46,
+    "cy": 0.56,
+    "r": 0.92,
+    "a": 0.3,
+    "eff": 0.34,
+    "dark": "#6F4D5D"
+   },
+   {
+    "color": "#E6C0C4",
+    "cx": 0.76,
+    "cy": 0.3,
+    "r": 0.7,
+    "a": 0.22,
+    "eff": 0.297,
+    "dark": "#826A63"
+   },
+   {
+    "color": "#E3B8C8",
+    "cx": 0.16,
+    "cy": 0.34,
+    "r": 0.62,
+    "a": 0.18,
+    "eff": 0.243,
+    "dark": "#7F666F"
+   }
+  ],
+  "bands": 3,
+  "bandAlpha": 0.05,
+  "bandWidth": 0.15,
+  "bandAngle": 0,
+  "stars": 0,
+  "starAlpha": 0,
+  "ripples": 3,
+  "rippleInterval": 5.0,
+  "rippleAlpha": 0.08,
+  "vein": 0.05
+ },
+ {
+  "name": "20–22 夜",
+  "top": "#ECEEF6",
+  "bottom": "#F7F8FC",
+  "darkTop": "#141428",
+  "darkBottom": "#08080F",
+  "washes": [
+   {
+    "color": "#A3ABD0",
+    "cx": 0.5,
+    "cy": 0.46,
+    "r": 0.9,
+    "a": 0.24,
+    "eff": 0.324,
+    "dark": "#4C485C"
+   },
+   {
+    "color": "#C0C6DD",
+    "cx": 0.2,
+    "cy": 0.7,
+    "r": 0.7,
+    "a": 0.16,
+    "eff": 0.216,
+    "dark": "#5C596D"
+   }
+  ],
+  "bands": 2,
+  "bandAlpha": 0.04,
+  "bandWidth": 0.12,
+  "bandAngle": 0,
+  "stars": 10,
+  "starAlpha": 0.04,
+  "ripples": 1,
+  "rippleInterval": 9.0,
+  "rippleAlpha": 0.04,
+  "vein": 0
+ },
+ {
+  "name": "22–24 深夜",
+  "top": "#EEF0F7",
+  "bottom": "#F6F8FC",
+  "darkTop": "#0E0F18",
+  "darkBottom": "#05060A",
+  "washes": [
+   {
+    "color": "#B4BCD8",
+    "cx": 0.5,
+    "cy": 0.4,
+    "r": 0.8,
+    "a": 0.2,
+    "eff": 0.27,
+    "dark": "#5C606F"
+   },
+   {
+    "color": "#CBD0E4",
+    "cx": 0.78,
+    "cy": 0.7,
+    "r": 0.6,
+    "a": 0.14,
+    "eff": 0.189,
+    "dark": "#6B6E7B"
+   }
+  ],
+  "bands": 2,
+  "bandAlpha": 0.035,
+  "bandWidth": 0.12,
+  "bandAngle": 0,
+  "stars": 22,
+  "starAlpha": 0.05,
+  "ripples": 0,
+  "rippleInterval": 0,
+  "rippleAlpha": 0,
+  "vein": 0
+ }
+]

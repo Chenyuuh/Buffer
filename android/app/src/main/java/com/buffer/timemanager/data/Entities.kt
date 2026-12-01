@@ -1,0 +1,166 @@
+package com.buffer.timemanager.data
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import java.time.Duration
+
+// 表结构设计原则：
+// 1. 所有时间都用 Long 存：精确日程存毫秒时间戳，模糊日程存 epochDay（天数）。
+//    不引入 TypeConverter，跨进程/跨版本/备份 JSON 都最稳。
+// 2. 字段永远只加不减。新增字段必须带默认值，这样 Room 的自动迁移才能成立。
+// 3. tagId 用 SET_NULL 外键：删标签不该把日程一起删掉。
+
+@Entity(tableName = "tags")
+data class Tag(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val color: Long,
+    val sortOrder: Int = 0
+)
+
+@Entity(
+    tableName = "exact_events",
+    foreignKeys = [
+        ForeignKey(
+            entity = Tag::class,
+            parentColumns = ["id"],
+            childColumns = ["tagId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("tagId"), Index("startAt")]
+)
+data class ExactEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val note: String = "",
+    val startAt: Long,
+    val endAt: Long,
+    val tagId: Long? = null,
+    /** -1 表示不提醒；0 表示准时提醒；其余为提前的分钟数。 */
+    val reminderOffsetMinutes: Int = ReminderOffset.FIFTEEN,
+    val repeatRule: String = RepeatRule.NONE,
+    val done: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    val durationMinutes: Long
+        get() = Duration.ofMillis((endAt - startAt).coerceAtLeast(0L)).toMinutes()
+
+    val repeats: Boolean get() = repeatRule != RepeatRule.NONE
+}
+
+@Entity(
+    tableName = "fuzzy_events",
+    foreignKeys = [
+        ForeignKey(
+            entity = Tag::class,
+            parentColumns = ["id"],
+            childColumns = ["tagId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("tagId"), Index("status"), Index("latestEpochDay")]
+)
+data class FuzzyEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val note: String = "",
+    /** 区间起点（epochDay），在这之前算“还没到窗口”。 */
+    val earliestEpochDay: Long,
+    /** 区间终点（epochDay），过了这天算“窗口已过”，但不叫逾期。 */
+    val latestEpochDay: Long,
+    val tagId: Long? = null,
+    val status: String = FuzzyStatus.ACTIVE,
+    val createdAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null,
+    /** 已经推送过哪一档提醒，避免一天骚扰三次。 */
+    val notifiedStage: String = "",
+    /**
+     * 手动紧迫度（0..1），null = 跟随时间计算。
+     * v3 新增；拖动水位只改它，不动 earliest/latest。
+     */
+    val manualProgress: Float? = null
+) {
+    val spanDays: Long get() = (latestEpochDay - earliestEpochDay).coerceAtLeast(0L)
+}
+
+@Entity(
+    tableName = "activity_logs",
+    indices = [Index("occurredAt"), Index("tagId"), Index("fuzzyEventId")]
+)
+data class ActivityLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val content: String,
+    /** 单位分钟；0 表示只是“做了这件事”，不记时长。 */
+    val durationMinutes: Int = 0,
+    val tagId: Long? = null,
+    val occurredAt: Long = System.currentTimeMillis(),
+    val exactEventId: Long? = null,
+    val fuzzyEventId: Long? = null
+)
+
+@Entity(tableName = "todos")
+data class Todo(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val content: String,
+    val done: Boolean = false,
+    /** 2 = 重要，1 = 普通，0 = 随手记。 */
+    val priority: Int = 1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val doneAt: Long? = null
+)
+
+// ---------------------------------------------------------------- 枚举（用字符串存）
+
+object RepeatRule {
+    const val NONE = "NONE"
+    const val DAILY = "DAILY"
+    const val WEEKLY = "WEEKLY"
+    const val MONTHLY = "MONTHLY"
+
+    val all = listOf(NONE, DAILY, WEEKLY, MONTHLY)
+
+    fun label(rule: String): String = when (rule) {
+        DAILY -> "每天"
+        WEEKLY -> "每周"
+        MONTHLY -> "每月"
+        else -> "不重复"
+    }
+}
+
+object FuzzyStatus {
+    const val ACTIVE = "ACTIVE"
+    const val DONE = "DONE"
+    const val ARCHIVED = "ARCHIVED"
+
+    fun label(status: String): String = when (status) {
+        DONE -> "已完成"
+        ARCHIVED -> "已归档"
+        else -> "进行中"
+    }
+}
+
+object ReminderOffset {
+    const val NONE = -1
+    const val AT_TIME = 0
+    const val FIVE = 5
+    const val FIFTEEN = 15
+    const val THIRTY = 30
+    const val HOUR = 60
+    const val DAY = 24 * 60
+
+    val all = listOf(NONE, AT_TIME, FIVE, FIFTEEN, THIRTY, HOUR, DAY)
+
+    fun label(minutes: Int): String = when (minutes) {
+        NONE -> "不提醒"
+        AT_TIME -> "准时"
+        FIVE -> "提前 5 分钟"
+        FIFTEEN -> "提前 15 分钟"
+        THIRTY -> "提前 30 分钟"
+        HOUR -> "提前 1 小时"
+        DAY -> "提前 1 天"
+        else -> "提前 $minutes 分钟"
+    }
+}

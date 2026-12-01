@@ -1,0 +1,516 @@
+package com.buffer.timemanager.ui.screens
+
+import android.content.Intent
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import com.buffer.timemanager.AppContainer
+import com.buffer.timemanager.BuildConfig
+import com.buffer.timemanager.data.AppSettings
+import com.buffer.timemanager.data.ThemeMode
+import com.buffer.timemanager.notify.Notifications
+import com.buffer.timemanager.ui.components.ConfirmDialog
+import com.buffer.timemanager.ui.components.GlassSwitch
+import com.buffer.timemanager.ui.components.InsetDivider
+import com.buffer.timemanager.ui.components.InsetGroup
+import com.buffer.timemanager.ui.components.InsetRow
+import com.buffer.timemanager.ui.components.PillButton
+import com.buffer.timemanager.ui.components.TapAnchor
+import com.buffer.timemanager.ui.components.captureTapAnchor
+import com.buffer.timemanager.ui.update.UpdateState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import androidx.compose.runtime.SideEffect
+import com.buffer.timemanager.io.CrashLog
+
+/**
+ * 设置页：外观、新手教程、提醒、更新、数据。
+ *
+ * 第三轮改版的重点是「字要看得清」：
+ * - 每组是一块 tintAlpha 0.40 的 InsetGroup（比列表页更实），组标题 15sp 半粗主色。
+ * - 行标题 17sp Medium，副标题 13sp 但透明度提到 0.92 —— 灰字不再消失。
+ * - 开关换成自绘 GlassSwitch（滑块有回弹），不再用 Material 的灰轨道。
+ * - 危险操作走 ConfirmDialog：遮罩 0.45、正文 15sp、取消是纯文字按钮。
+ */
+@Composable
+fun SettingsScreen(
+    container: AppContainer,
+    settings: AppSettings,
+    anchor: TapAnchor? = null,
+    onReplayOnboarding: () -> Unit,
+    /** 点「检查更新」。状态由上层持有，设置页只负责显示。 */
+    onCheckUpdate: () -> Unit = {},
+    updateState: UpdateState = UpdateState.Idle,
+) {
+    // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
+    val ctx = LocalContext.current
+    SideEffect { CrashLog.breadcrumb(ctx, "compose=SettingsScreen") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = container.settings
+    val repo = container.repository
+
+    var message by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    // 系统通知权限的真实状态。只在进入页面时求值一次是不够的：用户从系统设置页
+    // 返回时，SettingsScreen 一直挂在 Tab 里、没有重建，remember 会一直拿着旧值，
+    // 横幅就会「明明开了却还挂着」。所以每次 ON_RESUME 重新求值一次。
+    var notifyAllowed by remember { mutableStateOf(Notifications.canNotify(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        notifyAllowed = Notifications.canNotify(context)
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            message = runCatching {
+                val json = repo.exportJson(BuildConfig.APP_VERSION_NAME)
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("无法写入文件")
+                }
+                "备份已导出。换个手机、重装、换代升级，都靠这份文件兜底。"
+            }.getOrElse { "导出失败：${it.message}" }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            message = runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                } ?: error("读不到文件内容")
+                val payload = repo.importJson(text).getOrThrow()
+                "已恢复 ${payload.totalCount} 条数据，日程提醒重新排定。"
+            }.getOrElse { "导入失败：${it.message}" }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "设置",
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(12.dp))
+
+        message?.let { text ->
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = text,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // ---------------- 外观 ----------------
+        InsetGroup(
+            modifier = Modifier.fillMaxWidth(),
+            // 0.40：比列表页更实，白底上 17sp 的字才立得住
+            tintAlpha = 0.40f,
+            title = "外观",
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PillButton(
+                    text = "跟随系统",
+                    selected = settings.themeMode == ThemeMode.SYSTEM,
+                    onClick = { scope.launch { store.setThemeMode(ThemeMode.SYSTEM) } },
+                )
+                PillButton(
+                    text = "浅色",
+                    selected = settings.themeMode == ThemeMode.LIGHT,
+                    onClick = { scope.launch { store.setThemeMode(ThemeMode.LIGHT) } },
+                )
+                PillButton(
+                    text = "深色",
+                    selected = settings.themeMode == ThemeMode.DARK,
+                    onClick = { scope.launch { store.setThemeMode(ThemeMode.DARK) } },
+                )
+            }
+            InsetDivider()
+            SettingSwitchRow(
+                title = "周一作为一周开始",
+                subtitle = null,
+                checked = settings.weekStartMonday,
+                onChange = { scope.launch { store.setWeekStartMonday(it) } },
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------------- 新手教程 ----------------
+        InsetGroup(
+            modifier = Modifier.fillMaxWidth(),
+            tintAlpha = 0.40f,
+            title = "新手教程",
+        ) {
+            InsetRow(minHeight = 56.dp, onClick = onReplayOnboarding) {
+                Text(
+                    text = "再看一遍",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------------- 提醒 ----------------
+        InsetGroup(
+            modifier = Modifier.fillMaxWidth(),
+            tintAlpha = 0.40f,
+            title = "提醒",
+        ) {
+            SettingSwitchRow(
+                title = "精确日程提醒",
+                subtitle = null,
+                checked = settings.remindersEnabled,
+                onChange = { scope.launch { store.setRemindersEnabled(it) } },
+            )
+            InsetDivider()
+            SettingSwitchRow(
+                title = "缓冲节点提醒",
+                subtitle = null,
+                checked = settings.fuzzyNotifyEnabled,
+                onChange = { scope.launch { store.setFuzzyNotifyEnabled(it) } },
+            )
+            InsetDivider()
+            SettingSwitchRow(
+                title = "每天 8:30 一句话摘要",
+                subtitle = null,
+                checked = settings.dailyDigestEnabled,
+                onChange = { scope.launch { store.setDailyDigestEnabled(it) } },
+            )
+
+            if (!notifyAllowed) {
+                InsetDivider()
+                InsetRow(minHeight = 54.dp) {
+                    Text(
+                        text = "系统通知权限没开，上面这些开关不会生效。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = { openAppNotificationSettings(context) },
+                    ) {
+                        Text(
+                            text = "去开",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------------- 更新 ----------------
+        // 放在「数据」之前：关于版本的事和数据操作分开，不混进已有的备份/清空分组
+        InsetGroup(
+            modifier = Modifier.fillMaxWidth(),
+            tintAlpha = 0.40f,
+            title = "更新",
+        ) {
+            InsetRow(minHeight = 54.dp) {
+                Text(
+                    text = "当前版本",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${BuildConfig.APP_VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Refresh,
+                tint = MaterialTheme.colorScheme.primary,
+                title = "检查更新",
+                subtitle = null,
+                onClick = onCheckUpdate,
+                trailingText = updateStatusText(updateState),
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------------- 数据 ----------------
+        InsetGroup(
+            modifier = Modifier.fillMaxWidth(),
+            tintAlpha = 0.40f,
+            title = "数据",
+        ) {
+            SettingActionRow(
+                icon = Icons.Rounded.FileDownload,
+                tint = MaterialTheme.colorScheme.primary,
+                title = "导出备份",
+                subtitle = null,
+                onClick = { exportLauncher.launch("buffer-${LocalDate.now()}.json") },
+            )
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.FileUpload,
+                tint = MaterialTheme.colorScheme.secondary,
+                title = "从备份恢复",
+                subtitle = null,
+                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                modifier = Modifier.captureTapAnchor(anchor),
+            )
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Settings,
+                tint = MaterialTheme.colorScheme.error,
+                title = "清空所有数据",
+                subtitle = null,
+                destructive = true,
+                onClick = { confirmClear = true },
+                modifier = Modifier.captureTapAnchor(anchor),
+            )
+        }
+
+        Spacer(Modifier.height(96.dp))
+    }
+
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "清空所有数据？",
+            text = "这会删掉全部日程、缓冲池、活动记录和待办，且无法撤销。建议先导出一份备份。",
+            confirmLabel = "确认清空",
+            destructive = true,
+            onConfirm = {
+                scope.launch {
+                    repo.clearAllData()
+                    message = "数据已清空。"
+                }
+            },
+            onDismiss = { confirmClear = false },
+        )
+    }
+}
+
+/** 开关行：17sp Medium 标题 + 自绘开关，整行可点。 */
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    InsetRow(onClick = { onChange(!checked) }) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        GlassSwitch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** 动作行：34dp 图标底 + 17sp 标题 + 右箭头；有 [trailingText] 时用状态文字换掉箭头。 */
+@Composable
+private fun SettingActionRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    destructive: Boolean = false,
+    trailingText: String? = null,
+) {
+    InsetRow(modifier = modifier, onClick = onClick) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (destructive) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.92f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        if (trailingText != null) {
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                textAlign = TextAlign.End,
+                // 版本号可能很长，先给标题让路，再截断
+                modifier = Modifier.widthIn(max = 140.dp),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 「检查更新」行右侧的状态文案。全部保持在一行内（bodySmall + 140dp），
+ * 免得这个组的高度跟着更新状态忽高忽低。
+ *
+ * 失败必须分阶段说：以前不管卡在哪一步都写「下载失败，重试」，
+ * 用户按下检查几毫秒就看见这句，根本分不清是没网、版本一样还是更新源挂了。
+ */
+private fun updateStatusText(state: UpdateState): String? = when (state) {
+    UpdateState.Idle -> null
+    UpdateState.Checking -> "检查中…"
+    UpdateState.UpToDate -> "已是最新版本"
+    is UpdateState.Available -> "可更新到 ${state.manifest.versionName}"
+    is UpdateState.Downloading -> "下载中 ${state.percent}%"
+    is UpdateState.Ready -> "点击安装"
+    is UpdateState.Failed -> state.statusText
+}
+
+/**
+ * 打开本 App 的系统通知设置页。
+ *
+ * 优先 ACTION_APP_NOTIFICATION_SETTINGS（Android 8+ 直达「通知」子页）；
+ * 少数 ROM 没有这个 Activity，startActivity 会抛，退回应用详情页。
+ * 从非 Activity 的 Context 启动时必须带 FLAG_ACTIVITY_NEW_TASK。
+ */
+private fun openAppNotificationSettings(context: Context) {
+    val direct = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val fallback = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        .setData(Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(direct) }
+        .onFailure { runCatching { context.startActivity(fallback) } }
+}
