@@ -1,6 +1,6 @@
 # 免责声明 / Disclaimer
 
-> 本项目（Buffer「缓冲」，含 Android 与 iOS 版本，以下称「本软件」）以 **MIT 许可证** 开源。
+> 本项目（Buffer「缓冲」，含 Android 与 iOS 版本，以下称「本软件」）采用 [PolyForm Noncommercial 1.0.0](LICENSE) 许可证：允许个人、学习、研究等非商业用途，禁止任何商业性使用；商业授权请与作者联系。中文说明见 [LICENSING.zh-CN.md](LICENSING.zh-CN.md)。
 > 使用、复制、修改、分发或安装本软件，即表示你已阅读、理解并接受以下全部条款。
 > 如果你不同意其中任何一条，请不要使用本软件。
 
@@ -63,7 +63,9 @@
 
 ## English Summary
 
-This project is released under the **MIT License**. It is provided **"AS IS", without warranty of any kind**, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement.
+Buffer is licensed under the PolyForm Noncommercial License 1.0.0. Commercial use is not permitted. See [LICENSE](LICENSE) for the full text and [LICENSING.zh-CN.md](LICENSING.zh-CN.md) for a Chinese summary.
+
+Buffer is provided **"AS IS", without warranty of any kind**, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement.
 
 **Data is stored locally only.** There is no cloud backup. You are solely responsible for exporting and keeping your own backups. The authors are **not liable** for any data loss, corruption or leakage.
 

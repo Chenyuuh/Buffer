@@ -34,12 +34,6 @@ Buffer 从 **4.0.5 起**采用 [PolyForm Noncommercial License 1.0.0](LICENSE)�
 
 ---
 
-## 给维护者：还需要改的一处
+## 给维护者：README 的许可证说明
 
-仓库根目录的 `README.md` 里有一行写着许可证是 MIT，请改成：
-
-```markdown
-本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE) —— 禁止商业用途，商用请提 Issue 联系。
-```
-
-（我无法直接改 README 里那一行，因为不清楚它的原文措辞，怕覆盖掉其他内容。）
+仓库根目录的 `README.md` 末尾已有「许可证」小节，写明本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE) 并禁止商业性使用，同时链接到本文件（[LICENSING.zh-CN.md](LICENSING.zh-CN.md)）与 `LICENSE`。该小节与仓库实际许可证一致，无需再改。

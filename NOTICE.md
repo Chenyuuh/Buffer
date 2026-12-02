@@ -1,6 +1,6 @@
 # 第三方组件与许可
 
-Buffer（缓冲）自身以 MIT 许可证发布，但它构建在大量优秀的开源项目之上。以下为主要依赖及其许可证（版本以 `android/gradle/libs.versions.toml` 与 `ios/project.yml` 为准）。
+Buffer（缓冲）自身采用 [PolyForm Noncommercial 1.0.0](LICENSE) 许可证：允许个人、学习、研究等非商业用途，禁止任何商业性使用；商业授权请与作者联系，中文说明见 [LICENSING.zh-CN.md](LICENSING.zh-CN.md)。它构建在大量优秀的开源项目之上，以下为主要依赖及其许可证（版本以 `android/gradle/libs.versions.toml` 与 `ios/project.yml` 为准）。
 
 ## Android
 
