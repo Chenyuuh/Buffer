@@ -106,6 +106,10 @@ enum Motion {
 
     /// 按压：安卓 spring(dampingRatio 0.42, stiffness 700) → response ≈ 2π/√700 ≈ 0.24
     static let press = Animation.spring(response: 0.24, dampingFraction: 0.42)
+    /// 玻璃按下：glisse 触摸 spring(515, 27.3) → ζ ≈ 0.60，response ≈ 0.28s
+    static let pressIn = Animation.spring(response: 0.29, dampingFraction: 0.60)
+    /// 玻璃抬起：spring(250, 11.8) → ζ ≈ 0.37，约 29% 过冲、0.6–0.7s 收住
+    static let pressOut = Animation.spring(response: 0.63, dampingFraction: 0.37)
     /// 列表错峰入场
     static let drift = Animation.spring(response: 0.42, dampingFraction: 0.86)
     /// 数字滚动

@@ -211,3 +211,7 @@ android/app/src/main/java/com/buffer/timemanager/
 **签名约定：每个版本只增不改签名。** 同一份 keystore 一路签到底，旧版本永远能被新版本覆盖安装，
 桌面图标位置、`sharedUserId`、数据库路径都保持不变；只有在用户主动卸载时才会丢数据，
 所以升级前建议先「导出备份」。
+
+## 许可证
+
+本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE) 许可证：**允许个人、学习、研究等非商业用途，禁止任何商业性使用**；如需商业授权请联系作者。中文说明见 [LICENSING.zh-CN.md](LICENSING.zh-CN.md)。
