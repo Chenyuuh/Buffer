@@ -62,3 +62,5 @@ __pycache__/
 
 # ---- 浏览器用户数据目录（含 Cookie 与缓存，勿入库）----
 preview/edge-profile*/
+
+tools/research/
