@@ -13,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.glassFillBrush
 import androidx.compose.foundation.Canvas
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -353,6 +355,34 @@ fun Modifier.softShadow(shape: Shape, elevation: Dp = 18.dp): Modifier = shadow(
 )
 
 /**
+ * 控件档内阴影（glisse 规格：`inset 0 4px 10px black 1.8%`，暗色没有）：
+ * 顶部 40% 高度内 `black 1.8% → transparent` 的竖直渐变，按 [shape] 圆角裁剪。
+ *
+ * Compose 没有 inset shadow，这是近似——渐变从顶边铺到 40% 高度淡完，观感上等价于
+ * 4dp 偏移 + 10dp 模糊的内阴影。阴影画在**内容之前**，所以字和图标不会被一起压暗。
+ *
+ * **只给按钮 / 输入框档用，卡片不要加**：卡片的光来自外投影，加内阴影只会显脏。
+ */
+fun Modifier.insetShade(shape: Shape, alpha: Float = 0.018f): Modifier = drawWithCache {
+    if (alpha <= 0.0005f) {
+        onDrawWithContent { drawContent() }
+    } else {
+        val path = Path().apply {
+            addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache))
+        }
+        val brush = Brush.verticalGradient(
+            colors = listOf(Color.Black.copy(alpha = alpha), Color.Transparent),
+            startY = 0f,
+            endY = (size.height * 0.4f).coerceAtLeast(1f)
+        )
+        onDrawWithContent {
+            clipPath(path) { drawRect(brush = brush) }
+            drawContent()
+        }
+    }
+}
+
+/**
  * 勾选动画：圆环先扫 360°（140ms），再用 PathMeasure 把对勾画出来（160ms），
  * 同时填充一点点色（勾完才看得见）。未勾选时只留一个 45% 的空心圈。
  *
@@ -495,21 +525,24 @@ fun BufferCard(
     showGlass: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
-    val surface = if (showGlass) {
-        Modifier
-            .softShadow(shape, elevation)
-            .clip(shape)
-            .background(glassFillBrush(0.30f, dark, color))
-            .glassSheen(dark)
-            .glassEdge(shape = shape, edgeAlpha = 0.85f)
-    } else {
-        Modifier
+    val clickable = modifier
+        .then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier)
+    if (!showGlass) {
+        Box(modifier = clickable) {
+            Column(modifier = Modifier.padding(contentPadding.dp)) {
+                content()
+            }
+        }
+        return
     }
-    Box(
-        modifier = modifier
-            .then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier)
-            .then(surface),
+    // 真玻璃：背景采样 + 边缘折射。按压反馈由外面的 tapScale 负责（press = false 防双重）。
+    LiquidGlassSurface(
+        modifier = clickable,
+        shape = shape,
+        tint = color,
+        tintAlpha = 0.30f,
+        elevation = elevation,
+        press = false,
     ) {
         Column(modifier = Modifier.padding(contentPadding.dp)) {
             content()
@@ -544,33 +577,46 @@ fun InsetGroup(
     } else {
         null
     }
-    Box(
-        modifier = if (surface != null) {
-            modifier
+    if (surface != null) {
+        Box(
+            modifier = modifier
                 .clip(shape)
                 .background(surface)
-        } else {
-            modifier
-                .softShadow(CardShape, 18.dp)
-                .clip(CardShape)
-                .background(glassFillBrush(tintAlpha, dark, MaterialTheme.colorScheme.surface))
-                .glassSheen(dark)
-                .glassEdge(shape = CardShape, edgeAlpha = 0.85f)
+        ) {
+            InsetGroupBody(title, content)
         }
+        return
+    }
+    // 组本身不可点（行内各自有反馈），所以 press = false，避免点一行整组缩放。
+    LiquidGlassSurface(
+        modifier = modifier,
+        shape = shape,
+        tint = MaterialTheme.colorScheme.surface,
+        tintAlpha = tintAlpha,
+        elevation = 18.dp,
+        press = false,
     ) {
-        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-            if (title != null) {
-                Text(
-                    text = title,
-                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.2.sp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                )
-            }
-            content()
+        InsetGroupBody(title, content)
+    }
+}
+
+@Composable
+private fun InsetGroupBody(
+    title: String?,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+        if (title != null) {
+            Text(
+                text = title,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+            )
         }
+        content()
     }
 }
 
@@ -657,6 +703,8 @@ fun PillButton(
             }
             .clip(PillShape)
             .background(background)
+            // 控件档内阴影（暗色不带）：只裁渐变，不影响字形
+            .insetShade(PillShape, alpha = if (dark) 0f else 0.018f)
             .border(
                 width = 0.5.dp,
                 brush = Brush.verticalGradient(
@@ -822,6 +870,8 @@ fun BufferTextField(
             // 外层不 clip：clip 会把字形超出圆角的部分切掉；
             // 圆角只由 background/border 的 shape 负责
             .background(fill.copy(alpha = (fill.alpha + focusLift).coerceAtMost(1f)), PillShape)
+            // 内阴影只裁渐变自己、不动字形（外层仍然不 clip）
+            .insetShade(PillShape, alpha = if (dark) 0f else 0.018f)
             .border(
                 width = 0.5.dp,
                 brush = Brush.verticalGradient(
@@ -1110,6 +1160,7 @@ fun PrimaryPillButton(
             .background(
                 Brush.horizontalGradient(listOf(color, color.copy(alpha = 0.88f)))
             )
+            .insetShade(PillShape, alpha = if (LocalIsDarkTheme.current) 0f else 0.018f)
             .clickable(
                 interactionSource = source,
                 indication = null,
@@ -1164,6 +1215,7 @@ fun SecondaryPillButton(
                     }
                 )
             )
+            .insetShade(PillShape, alpha = if (dark) 0f else 0.018f)
             .glassEdge(shape = PillShape, edgeAlpha = 0.95f)
             .clickable(
                 interactionSource = source,

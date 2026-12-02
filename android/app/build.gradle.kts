@@ -48,6 +48,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "APP_VERSION_NAME", "\"$appVersionName\"")
+        // HQ（液态玻璃版）身份：与标准版共用 applicationId 与 versionCode 47，
+        // 只在包内行为上区分，保证两个版本可以互相覆盖安装。
+        buildConfigField("boolean", "IS_HQ", "true")
         // 升级清单地址。发布仓库改公开、或换成自有域名/CDN 时，只改这一处；
         // debug 包与正式包共用同一份清单，靠 channel/versionCode 自己区分。
         buildConfigField(

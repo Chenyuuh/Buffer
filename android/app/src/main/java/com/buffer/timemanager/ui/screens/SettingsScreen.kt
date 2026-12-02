@@ -310,14 +310,24 @@ fun SettingsScreen(
                 )
             }
             InsetDivider()
-            SettingActionRow(
-                icon = Icons.Rounded.Refresh,
-                tint = MaterialTheme.colorScheme.primary,
-                title = "检查更新",
-                subtitle = null,
-                onClick = onCheckUpdate,
-                trailingText = updateStatusText(updateState),
-            )
+            if (BuildConfig.IS_HQ) {
+                SettingActionRow(
+                    icon = Icons.Rounded.Refresh,
+                    tint = MaterialTheme.colorScheme.primary,
+                    title = "当前版本：HQ 预览版",
+                    subtitle = "更新请到 GitHub Releases 页面手动下载",
+                    onClick = { openReleasesPage(context) },
+                )
+            } else {
+                SettingActionRow(
+                    icon = Icons.Rounded.Refresh,
+                    tint = MaterialTheme.colorScheme.primary,
+                    title = "检查更新",
+                    subtitle = null,
+                    onClick = onCheckUpdate,
+                    trailingText = updateStatusText(updateState),
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -504,6 +514,14 @@ private fun updateStatusText(state: UpdateState): String? = when (state) {
  * 少数 ROM 没有这个 Activity，startActivity 会抛，退回应用详情页。
  * 从非 Activity 的 Context 启动时必须带 FLAG_ACTIVITY_NEW_TASK。
  */
+private fun openReleasesPage(context: Context) {
+    val intent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("https://github.com/Chenyuuh/Buffer/releases"),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
+
 private fun openAppNotificationSettings(context: Context) {
     val direct = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)

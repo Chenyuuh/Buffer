@@ -6,12 +6,13 @@ import UIKit
 struct GlassCard<Content: View>: View {
     var corner: CGFloat = Metric.cardCorner
     var tint: Color = .white
-    var tintAlpha: Double = 0.30
+    /// 老系统上 tint 渐变顶部浓度；`nil` 用 `.regular` 档默认值 0.26
+    var tintAlpha: Double?
     var content: () -> Content
 
     init(corner: CGFloat = Metric.cardCorner,
          tint: Color = .white,
-         tintAlpha: Double = 0.30,
+         tintAlpha: Double? = nil,
          @ViewBuilder content: @escaping () -> Content) {
         self.corner = corner
         self.tint = tint
@@ -21,12 +22,13 @@ struct GlassCard<Content: View>: View {
 
     var body: some View {
         // 手感统一收到 GlassNative 里：iOS 26 走原生 `glassEffect`，17/18 走材质三档。
-        // 旧的白色叠层顶部浓度是 `tintAlpha + 0.10`，原样带过去，观感不变。
+        // 卡片用 `.regular`（0.26），不再 `+ 0.10`——那是把 thin 档硬抬成奶白的旧补偿。
+        // 26pt 连续圆角与 glisse dialog 一致，保留。
         content()
             .glassPanel(corner: corner,
                         tint: tint,
-                        tintAlpha: tintAlpha + 0.10,
-                        tier: .thin)
+                        tintAlpha: tintAlpha,
+                        tier: .regular)
     }
 }
 
@@ -116,13 +118,50 @@ struct SecondaryPillButton: View {
     }
 }
 
+/// 按下缩放。玻璃按 glisse 的触摸弹簧：按下 `.spring(0.29, 0.60)`（k=515, c=27.3），
+/// 抬起 `.spring(0.63, 0.37)`（k=250, c=11.8：约 29% 过冲，0.6–0.7s 收住）。
 struct PressableStyle: ButtonStyle {
-    var scale: CGFloat = 0.97
+    /// 固定缩放：传统按钮「按下去缩一点」。
+    /// 传 `nil` 走玻璃公式 `1 + 15 / max(w, h)` 并夹到 1.06——
+    /// 54pt 的圆按公式会到 +28%，不夹会炸。
+    var scale: CGFloat?
+
+    init(scale: CGFloat? = nil) {
+        self.scale = scale
+    }
 
     func makeBody(configuration: Configuration) -> some View {
+        PressableBody(configuration: configuration, fixedScale: scale)
+    }
+}
+
+/// `ButtonStyle.makeBody` 里不能放 `@State`，量尺寸的那层单独拆成 View。
+private struct PressableBody: View {
+    let configuration: ButtonStyleConfiguration
+    let fixedScale: CGFloat?
+
+    @State private var size: CGSize = .zero
+
+    private var scale: CGFloat {
+        if let fixedScale { return fixedScale }
+        let long = max(size.width, size.height)
+        guard long > 0 else { return 1 }
+        return min(1.06, 1 + 15 / long)
+    }
+
+    var body: some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(Motion.press, value: configuration.isPressed)
+            .animation(configuration.isPressed ? Motion.pressIn : Motion.pressOut,
+                       value: configuration.isPressed)
+            // 只量尺寸、不参与布局：`background` 里的 GeometryReader 不会撑大按钮
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { size = proxy.size }
+                        .onChange(of: proxy.size) { _, next in size = next }
+                }
+            }
     }
 }
 

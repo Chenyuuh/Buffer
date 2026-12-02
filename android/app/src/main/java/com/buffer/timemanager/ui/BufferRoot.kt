@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buffer.timemanager.AppContainer
+import com.buffer.timemanager.BuildConfig
 import com.buffer.timemanager.io.CrashLog
 import com.buffer.timemanager.data.ActivityLog
 import com.buffer.timemanager.data.AppSettings
@@ -124,7 +125,6 @@ import com.buffer.timemanager.ui.components.captureTapAnchor
 import com.buffer.timemanager.ui.components.InsetGroup
 import com.buffer.timemanager.ui.components.InsetRow
 import com.buffer.timemanager.ui.components.glassHighlight
-import com.buffer.timemanager.ui.components.softShadow
 import com.buffer.timemanager.ui.components.tapScale
 import com.buffer.timemanager.ui.onboarding.OnboardingOverlay
 import com.buffer.timemanager.ui.screens.PomodoroScreen
@@ -146,10 +146,7 @@ import com.buffer.timemanager.ui.sheets.FuzzyDetailDialog
 import com.buffer.timemanager.ui.sheets.FuzzyEditorDialog
 import com.buffer.timemanager.ui.sheets.LogDialog
 import com.buffer.timemanager.ui.theme.Motion
-import com.buffer.timemanager.ui.theme.glassEdge
-import com.buffer.timemanager.ui.theme.glassFillBrush
 import com.buffer.timemanager.ui.theme.glassBlurBehind
-import com.buffer.timemanager.ui.theme.glassSheen
 import com.buffer.timemanager.ui.theme.springOf
 import com.buffer.timemanager.ui.update.UpdateDialog
 import com.buffer.timemanager.ui.update.UpdateViewModel
@@ -312,8 +309,10 @@ fun BufferRoot(
     // 启动 1.5s 后静默查一次：等首帧画完再发请求，别和冷启动抢 IO；
     // 静默失败不打扰用户，只有手动检查才把错误摆到弹窗上。
     LaunchedEffect(Unit) {
-        delay(1500)
-        updateVm.check(manual = false)
+        if (!BuildConfig.IS_HQ) {
+            delay(1500)
+            updateVm.check(manual = false)
+        }
     }
 
     // 冷启动 / 从通知回来：DataStore 里还有未结束的专注 → 直接盖上去（含锁屏解锁回家）
@@ -1160,15 +1159,19 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
     ) {
-        Box(
+        // 真玻璃：整条是一条胶囊（高 64 / 2 = 32dp），采样 PaintBackdrop 的真背景。
+        // 不再用 glassSheen 那条顶部白渐变 —— 它会把背景洗成奶白（glisse 点名的反模式）。
+        // press = false：导航栏整条按压缩放很怪，按压缩放只留给每个 tab 自己的 tapScale。
+        LiquidGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .softShadow(barShape, 20.dp)
-                .clip(barShape)
-                .background(glassFillBrush(0.34f, dark, surface))
-                .glassSheen(dark)
-                .glassEdge(shape = barShape, edgeAlpha = 0.85f)
+                .height(64.dp),
+            shape = barShape,
+            tint = surface,
+            tintAlpha = 0.34f,
+            elevation = 20.dp,
+            edgeAlpha = 0.85f,
+            press = false,
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val cell = maxWidth / Tab.entries.size
@@ -1216,6 +1219,10 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                     elevation = 8.dp,
                     glow = primary,
                     edgeAlpha = 0.9f,
+                    // 母玻璃也是真采样，veil 跟这颗胶囊同一档（0.55/0.58），
+                    // 不再补一层白就分不出选中态了 —— 补 0.16~0.26 的白把它「点亮」。
+                    // 数值是估算：亮色 veil 本来就 0.58，白平涂能加的余量不大。
+                    tone = Color.White.copy(alpha = if (dark) 0.16f else 0.26f),
                 ) {}
 
                 Row(modifier = Modifier.fillMaxSize()) {

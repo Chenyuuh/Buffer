@@ -63,6 +63,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.PrimaryPillButton
 import com.buffer.timemanager.ui.components.glassHighlight
+import com.buffer.timemanager.ui.components.insetShade
 import com.buffer.timemanager.ui.components.tapScale
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.DialogShape
@@ -434,6 +435,8 @@ fun DialogDateField(
             .height(DialogDateFieldHeight)
             .clip(PillShape)
             .background(cs.surfaceVariant.copy(alpha = 0.44f))
+            // 输入框档内阴影（暗色没有）
+            .insetShade(PillShape, alpha = if (LocalIsDarkTheme.current) 0f else 0.018f)
             .glassHighlight(PillShape, strength = 0.5f)
             .tapScale(onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -516,6 +519,7 @@ fun DialogSecondaryButton(
                     )
                 )
             )
+            .insetShade(PillShape, alpha = if (LocalIsDarkTheme.current) 0f else 0.018f)
             .glassEdge(shape = PillShape, edgeAlpha = 0.95f)
             .then(if (enabled) Modifier.tapScale(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center

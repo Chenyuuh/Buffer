@@ -221,23 +221,32 @@ fun FocusOverlay(
                     .background(Night),
             ) {
                 // 板绘涂抹背景：强制深色，颜色随时辰取（不再用固定四色团）。
-                PaintBackdrop(Modifier.fillMaxSize(), dark = true)
-                FocusVeil(dim = controlsDim, modifier = Modifier.fillMaxSize())
-                // 尘埃：12 个 2–3dp 白点，40s 一轮，withFrameMillis 驱动
-                DustLayer(Modifier.fillMaxSize())
+                //
+                // 内容必须放进 content lambda：PaintBackdrop 是在 lambda 里 provide
+                // LocalGlassBackdrop 的，留在外面 FocusContent 里的玻璃拿不到背景源，
+                // 会整层降级成纯 tint（之前就是这样）。
+                //
+                // 但采样层重画的是**未压暗**的 PaintBackdrop，采不到下面这层 FocusVeil，
+                // 所以玻璃会比周围亮一档。补不回精确值（veil 是径向的），
+                // 只能用 LiquidGlassSurface 的 tone 统一压回去，别让它「浮」在压暗的背景上。
+                PaintBackdrop(Modifier.fillMaxSize(), dark = true) {
+                    FocusVeil(dim = controlsDim, modifier = Modifier.fillMaxSize())
+                    // 尘埃：12 个 2–3dp 白点，40s 一轮，withFrameMillis 驱动
+                    DustLayer(Modifier.fillMaxSize())
 
-                FocusContent(
-                    remainingSeconds = remainingSeconds,
-                    totalSeconds = totalSeconds,
-                    prompt = prompt,
-                    paused = paused,
-                    onPause = onPause,
-                    onResume = onResume,
-                    onFinish = onFinish,
-                    onExit = onExit,
-                    onControlsVisibilityChange = { controlsShown = it },
-                    haptics = haptics,
-                )
+                    FocusContent(
+                        remainingSeconds = remainingSeconds,
+                        totalSeconds = totalSeconds,
+                        prompt = prompt,
+                        paused = paused,
+                        onPause = onPause,
+                        onResume = onResume,
+                        onFinish = onFinish,
+                        onExit = onExit,
+                        onControlsVisibilityChange = { controlsShown = it },
+                        haptics = haptics,
+                    )
+                }
             }
         }
     }
@@ -568,6 +577,10 @@ private fun FocusCapsule(
             elevation = 6.dp,
             glow = Color.Black,
             edgeAlpha = 0.55f,
+            // 采样层重画不到 FocusVeil 的压暗（它画在玻璃下面、采样源外面），
+            // 玻璃会比周围亮一档；用固定黑平涂压回去。42% 是估算值（veil 是径向的，
+            // 精确补偿做不到），真机上需要一眼微调。
+            tone = Color.Black.copy(alpha = 0.42f),
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(

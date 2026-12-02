@@ -119,34 +119,37 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                 ) {
+                    // BufferRoot 必须活在 PaintBackdrop 的 content 里：玻璃要在自己的局部坐标
+                    // 重画一遍这层背景（真采样），源通过 LocalGlassBackdrop 往下发。
                     PaintBackdrop(
                         Modifier.fillMaxSize(),
                         dark = dark,
                         taps = taps,
                         paused = overlayOpen.value,
-                    )
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Main)
-                                        if (event.type == PointerEventType.Press) {
-                                            event.changes.firstOrNull()?.let { taps.add(it.position) }
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Main)
+                                            if (event.type == PointerEventType.Press) {
+                                                event.changes.firstOrNull()?.let { taps.add(it.position) }
+                                            }
                                         }
                                     }
                                 }
+                        ) {
+                            BufferTheme(darkTheme = dark) {
+                                BufferRoot(
+                                    container = applicationContext.appContainer,
+                                    initialExactId = pendingExactId.value,
+                                    initialFuzzyId = pendingFuzzyId.value,
+                                    initialFocus = pendingFocus.value,
+                                    overlayFlag = overlayOpen,
+                                )
                             }
-                    ) {
-                        BufferTheme(darkTheme = dark) {
-                            BufferRoot(
-                                container = applicationContext.appContainer,
-                                initialExactId = pendingExactId.value,
-                                initialFuzzyId = pendingFuzzyId.value,
-                                initialFocus = pendingFocus.value,
-                                overlayFlag = overlayOpen,
-                            )
                         }
                     }
                 }

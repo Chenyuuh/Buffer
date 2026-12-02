@@ -4,11 +4,12 @@ import SwiftUI
 
 /// 玻璃档位：三档材质 + 一档实心主色。
 ///
-/// 数值沿用安卓版 `ui/theme/Glass.kt` 的对应关系（半透明填充 + 顶部白高光 +
-/// 1pt 白色内描边 + 柔和投影 + 按下弹簧缩放）。
+/// 数值对齐 glisse（MIT，`src/internal/refraction.ts` + `src/styles.css`）：
+/// 半透明填充 + 0.5pt 硬边 + 1.22pt rim 亮线 + 单层大模糊投影。
+/// 没有「顶部白色渐变」——那是把背景色洗成奶白的反模式。
 ///
-/// - iOS 26：材质 / 高光 / 描边 / 投影交给系统 `glassEffect`，这里只剩 tint 浓度；
-/// - iOS 17/18：完全按这里的数值手搓，等价于原来的 `GlassCard` 手感。
+/// - iOS 26：材质 / rim / 投影交给系统 `glassEffect`，这里只剩 tint 浓度；
+/// - iOS 17/18：按这里的数值手搓「磨砂 + rim + tint」，亮度全部由 rim 出。
 enum GlassTier {
     /// 底栏、贴在内容上的细边小面板
     case thin
@@ -39,41 +40,40 @@ enum GlassTier {
         }
     }
 
-    /// 内描边（顶部白高光）强度
-    var strokeAlpha: Double {
-        switch self {
-        case .thin: return 0.30
-        case .regular: return 0.36
-        case .thick: return 0.42
-        case .solid: return 0.28
-        }
+    /// rim 亮线强度。普通玻璃走 `--lg-rim-shine`（亮 0.30 / 暗 0.13），
+    /// 字段/按钮档走 `--lg-field-shine`（亮 0.50 / 暗 0.27）。
+    /// 老系统上 `.solid` 是唯一的按钮档；iOS 26 的 rim 由系统画，这里不参与。
+    func shine(in scheme: ColorScheme) -> Double {
+        if isSolid { return scheme == .dark ? 0.27 : 0.50 }
+        return scheme == .dark ? 0.13 : 0.30
     }
 
-    /// 投影：底栏几乎不投，卡片轻投，厚层明显
+    /// 投影（glisse 只有单层软投影，没有 ambient/spot 两套）：
+    /// 控件 `0 1px 3px 6%`，卡片/浮层 `0 12px 40px 12%`，sheet/dialog `0 16px 48px`。
     var shadowOpacity: Double {
         switch self {
         case .thin: return 0.06
-        case .regular: return 0.08
-        case .thick: return 0.10
-        case .solid: return 0.22
+        case .regular: return 0.12
+        case .thick: return 0.12
+        case .solid: return 0.12
         }
     }
 
     var shadowRadius: CGFloat {
         switch self {
-        case .thin: return 8
-        case .regular: return 12
-        case .thick: return 16
-        case .solid: return 14
+        case .thin: return 3
+        case .regular: return 40
+        case .thick: return 48
+        case .solid: return 40
         }
     }
 
     var shadowY: CGFloat {
         switch self {
-        case .thin: return 3
-        case .regular: return 5
-        case .thick: return 7
-        case .solid: return 6
+        case .thin: return 1
+        case .regular: return 12
+        case .thick: return 16
+        case .solid: return 12
         }
     }
 
@@ -85,11 +85,14 @@ enum GlassTier {
 
 // MARK: - 面板本体
 
-/// 玻璃面板：iOS 26 用原生 Liquid Glass，iOS 17/18 用材质 + 高光 + 内描边 + 投影。
+/// 玻璃面板：iOS 26 用原生 Liquid Glass，iOS 17/18 用材质 + tint + 双线 rim + 投影。
 ///
 /// 用 `View`（而不是 `ViewModifier`）包一层，是因为 `body` 有 `@ViewBuilder`
 /// 语义，可以直接写 `if #available` 分支。
 struct GlassPanel<Content: View, S: InsettableShape>: View {
+    /// 暗色下 rim 降到 0.13、硬边换成白 8%（glisse 的 `--lg-rim-shine` / `--lg-edge`）
+    @Environment(\.colorScheme) private var scheme
+
     var shape: S
     var tint: Color
     var tintAlpha: Double?
@@ -137,7 +140,12 @@ struct GlassPanel<Content: View, S: InsettableShape>: View {
         #endif
     }
 
-    /// iOS 17/18 回退：材质 + tint 渐变 + 折射高光 + 1pt 内描边 + 柔和投影。
+    /// iOS 17/18 回退：磨砂材质 + tint 渐变 + 0.5pt 硬边 + 1.22pt rim + 单层软投影。
+    ///
+    /// 这里**没有**「顶部白渐变」：早期版本用 `white .26 → clear` + `blur(10)` +
+    /// `plusLighter` 伪造折射，正是 glisse 点名的反模式（大面积白色顶部渐变会把
+    /// backdrop 洗成奶白，并盖掉背景的色彩）。17/18 拿不到逐像素位移，就只做
+    /// 「磨砂 + rim + tint」，亮度全部由 rim 出。
     private var fallback: some View {
         content
             // 内容跟随圆角裁切（与旧 `GlassCard` 的 `.clipShape` 行为一致）
@@ -147,49 +155,97 @@ struct GlassPanel<Content: View, S: InsettableShape>: View {
                 ZStack {
                     if tier.isSolid {
                         shape.fill(tint)
+                        // `inset 0 4px 10px var(--lg-field-inner)` 的近似：顶部 40% 高，
+                        // 亮色 1.8% 黑、暗色 transparent。是「厚度转折」不是高光。
+                        shape.fill(fieldShade)
                     } else {
                         shape.fill(tier.material)
                         shape.fill(
                             LinearGradient(
-                                colors: [tint.opacity(alpha), tint.opacity(alpha * 0.62)],
+                                colors: [tint.opacity(alpha), tint.opacity(alpha * 0.85)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
                         )
-                        // 折射感的近似：一道被「弯折」进来的顶部环境光。
-                        // iOS 26 之前拿不到 backdrop 采样，这里用「顶部白渐变 + 高斯模糊 +
-                        // 加亮混合」伪造玻璃边缘堆积的亮度，不复制真实内容。
-                        shape
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.26), Color.white.opacity(0.0)],
-                                    startPoint: .top,
-                                    endPoint: .center
-                                )
-                            )
-                            .blur(radius: 10)
-                            .offset(y: -2)
-                            .blendMode(.plusLighter)
                     }
+                    // 0.5pt 硬边（`--lg-edge`）：亮色黑 8%、暗色白 8%，压在 rim 下面
                     shape.strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(tier.strokeAlpha),
-                                Color.white.opacity(tier.strokeAlpha * 0.40),
-                                Color.white.opacity(0.05)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
+                        scheme == .dark
+                            ? Color.white.opacity(0.08)
+                            : Color.black.opacity(0.08),
+                        lineWidth: 0.5
                     )
+                    // 1.22pt rim：topLeading 最亮、bottomTrailing 归零
+                    shape.strokeBorder(rimGradient, lineWidth: 1.22)
+                    // 色散暗示：逐像素 RGB 位移做不了，只在 rim 两角各留 5% 冷暖
+                    shape.strokeBorder(dispersionRim, lineWidth: 1.22)
                 }
                 .clipShape(shape)
-                .shadow(color: Color.black.opacity(tier.shadowOpacity),
+                .shadow(color: shadowColor.opacity(shadowAlpha),
                         radius: tier.shadowRadius,
                         x: 0,
                         y: tier.shadowY)
             }
+    }
+
+    /// rim 亮度剖面 `1 / .40 / .10 / 0` × shine，对应 glisse 的
+    /// `0f White .30 / .42f White .12 / .75f White .03 / 1f Transparent`。
+    private var rimGradient: LinearGradient {
+        let shine = tier.shine(in: scheme)
+        return LinearGradient(
+            stops: [
+                .init(color: Color.white.opacity(shine), location: 0),
+                .init(color: Color.white.opacity(shine * 0.40), location: 0.42),
+                .init(color: Color.white.opacity(shine * 0.10), location: 0.75),
+                .init(color: Color.white.opacity(0), location: 1)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// 色散（`spectrum [1.12, 1.06, 1.0]`）的静态暗示：左上偏冷 `#BFD7FF`、
+    /// 右下偏暖 `#FFC4AE`，中段完全透明。规格上限 0.06，这里用 0.05。
+    private var dispersionRim: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(hex: 0xBFD7FF, alpha: 0.05),
+                Color(hex: 0xBFD7FF, alpha: 0),
+                Color(hex: 0xFFC4AE, alpha: 0),
+                Color(hex: 0xFFC4AE, alpha: 0.05)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// 按钮档顶部的内凹压暗：`inset 0 4px 10px var(--lg-field-inner)`，
+    /// 亮色 `black 1.8%`、暗色 `transparent`；SwiftUI 没有内阴影，用顶部 40% 高的渐变近似。
+    private var fieldShade: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: Color.black.opacity(scheme == .dark ? 0 : 0.018), location: 0),
+                .init(color: Color.black.opacity(0), location: 0.40)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// 单层软投影：亮色按档位，暗色统一 38%（`--lg-shadow: rgb(0 0 0 / .38)`）。
+    private var shadowAlpha: Double {
+        scheme == .dark ? 0.38 : tier.shadowOpacity
+    }
+
+    /// 投影颜色：薄档是控件 `--lg-drop`（纯黑 6%），大面板是 `--lg-shadow`
+    /// （亮 `rgb(25 25 35 / 12%)`、暗 `rgb(0 0 0 / 38%)`）。
+    private var shadowColor: Color {
+        switch tier {
+        case .thin:
+            return .black
+        case .regular, .thick, .solid:
+            return scheme == .dark ? .black : Color(hex: 0x191923)
+        }
     }
 
     private var alpha: Double {
@@ -238,11 +294,15 @@ extension View {
     ///   - tint: 玻璃染色，默认白
     ///   - tintAlpha: 老系统上 tint 渐变的顶部浓度；`nil` 时用档位默认值
     ///   - tier: 档位（thin / regular / thick / solid）
+    ///   - interactive: iOS 26 让玻璃随触摸形变（`.interactive()`）。17/18 没有这层，
+    ///     需要按下反馈就在外层用 `Button` + `PressableStyle`：玻璃自己抓手势会和
+    ///     列表滚动抢触摸，所以这里不代劳。
     ///   - native: `false` 强制走材质实现（跳过 iOS 26 原生玻璃）
     func glassPanel(corner: CGFloat = Metric.cardCorner,
                     tint: Color = .white,
                     tintAlpha: Double? = nil,
                     tier: GlassTier = .regular,
+                    interactive: Bool = false,
                     native: Bool = true) -> some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         return GlassPanel(shape: shape,
@@ -250,7 +310,7 @@ extension View {
                           tintAlpha: tintAlpha,
                           tier: tier,
                           native: native,
-                          interactive: false) { self }
+                          interactive: interactive) { self }
     }
 
     /// 任意形状（Capsule / Circle / …）的玻璃面板。

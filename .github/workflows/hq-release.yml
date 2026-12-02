@@ -1,0 +1,89 @@
+name: Release HQ (Liquid Glass)
+
+# High-quality 版本（液态玻璃）——与标准版分开发布。
+# 关键：这里发布的 Release 一律标记为 prerelease，
+# 因为 GitHub 的 releases/latest 接口不返回 prerelease，
+# 所以标准版的 App 内更新永远不会被"推"到 HQ 版本。
+# HQ 版本只能由用户自己到 Releases 页面下载。
+
+on:
+  push:
+    tags:
+      - 'hq-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已存在的 hq-v* 标签（例如 hq-v1.0.0）'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --no-watch-fs --stacktrace
+
+      - name: Collect artifact
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          TAG="${GITHUB_REF_NAME}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          SRC=android/app/build/outputs/apk/debug/app-debug.apk
+          OUT="dist/Buffer-HQ-${TAG}.apk"
+          cp "$SRC" "$OUT"
+          SIZE=$(stat -c%s "$OUT")
+          SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
+          echo "APK=$OUT" >> "$GITHUB_ENV"
+          echo "APK_SIZE=$SIZE" >> "$GITHUB_ENV"
+          echo "APK_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          ls -lh "$OUT"
+
+      - name: Create prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: 'High-quality ${{ env.TAG }}'
+          prerelease: true
+          draft: false
+          files: ${{ env.APK }}
+          body: |
+            ## High-quality（液态玻璃）预览版
+
+            这是与标准版**并行**的分支包。包名、签名与标准版完全一致，
+            所以两个版本可以互相覆盖安装，数据不会丢。
+
+            - 版本：`${{ env.TAG }}`
+            - 大小：${{ env.APK_SIZE }} 字节
+            - SHA-256：`${{ env.APK_SHA }}`
+
+            ### 和标准版的区别
+            - 卡片、底栏、弹窗、专注层使用真·背景折射玻璃（AGSL 运行时着色器）
+            - 代价是性能：每块玻璃每帧都要重绘一次背景并做一次模糊
+            - **不参与自动更新**：请手动下载本页的 APK 安装
+
+            ### 已知取舍
+            - 老设备上可能比标准版更吃电、更烫
+            - 标准版的下一版发行号更高，可以把你覆盖回去

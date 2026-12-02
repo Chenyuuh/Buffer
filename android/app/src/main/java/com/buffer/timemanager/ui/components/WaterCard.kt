@@ -401,7 +401,9 @@ fun WaterLevelCard(
         tint = tone.pale,
         tintAlpha = if (compact) 0.30f else 0.26f,
         elevation = liftElevation.coerceAtLeast(0.dp),
-        glow = tone.deep
+        glow = tone.deep,
+        // 卡片自己已经有 pressGlow + 拖拽抬升，不要再叠一层缩放高光
+        press = false,
     ) {
         // 玻璃里的水：tone 已经按当前水位连续取色，不再有「拖动色 / 静止色」两套
         val waterTint = tone.water
