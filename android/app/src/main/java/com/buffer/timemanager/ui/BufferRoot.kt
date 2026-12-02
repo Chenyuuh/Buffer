@@ -182,6 +182,10 @@ private data class LogForm(
     val tagId: Long?,
     val exactId: Long?,
     val fuzzyId: Long?,
+    /** 非空＝在改一条已有记录；为空＝新建。以前这里没有 id，导致「改」变成了「新增」。 */
+    val id: Long? = null,
+    /** 已有记录的原发生时间：改分类不该把这条记录挪到「刚刚」。 */
+    val occurredAt: Long? = null,
 )
 
 /** 「记一笔」里排在「未分类」后面的最近标签个数。 */
@@ -703,7 +707,15 @@ fun BufferRoot(
                         },
                         onFuzzyClick = { event -> detail = event },
                         onLogClick = { log ->
-                            logForm = LogForm(log.content, log.durationMinutes, log.tagId, log.exactEventId, log.fuzzyEventId)
+                            logForm = LogForm(
+                                title = log.content,
+                                minutes = log.durationMinutes,
+                                tagId = log.tagId,
+                                exactId = log.exactEventId,
+                                fuzzyId = log.fuzzyEventId,
+                                id = log.id,
+                                occurredAt = log.occurredAt,
+                            )
                         },
                         onDeleteLog = { log -> scope.launch { repo.deleteLog(log) } },
                         anchor = anchor,
@@ -897,9 +909,14 @@ fun BufferRoot(
             logs = logs.filter { it.fuzzyEventId == event.id }.sortedByDescending { it.occurredAt },
             onDismiss = { detail = null },
             onComplete = {
-                scope.launch { repo.completeFuzzy(event) }
+                scope.launch {
+                    // completeFuzzy 自己已经写了一条「完成了：…」的记录，
+                    // 这里把它的 id 接回来，弹窗就变成「改那一条」，只补时长，
+                    // 不再另插一条（以前会多出一条 0 分钟的重复记录）。
+                    val logId = repo.completeFuzzy(event)
+                    logForm = LogForm("完成了：${event.title}", 30, event.tagId, null, event.id, logId)
+                }
                 detail = null
-                logForm = LogForm("完成了：${event.title}", 30, event.tagId, null, event.id)
             },
             onPostpone = { days ->
                 scope.launch { repo.postponeFuzzy(event, days.toLong()) }
@@ -966,7 +983,11 @@ fun BufferRoot(
                 { scope.launch { repo.deleteExact(base) }; exactForm = null }
             },
             onComplete = form.base?.let { base ->
-                { scope.launch { repo.completeExact(base) }; exactForm = null }
+                { tagId ->
+                    // 弹窗里刚选的分类要跟着完成一起落库，不能还用打开时的旧快照
+                    scope.launch { repo.completeExact(base.copy(tagId = tagId)) }
+                    exactForm = null
+                }
             },
         )
     }
@@ -1001,9 +1022,11 @@ fun BufferRoot(
                 { scope.launch { repo.deleteFuzzy(base) }; fuzzyForm = null }
             },
             onComplete = form.base?.let { base ->
-                {
-                    scope.launch { repo.completeFuzzy(base) }
-                    logForm = LogForm("完成了：${base.title}", 30, base.tagId, null, base.id)
+                { tagId ->
+                    scope.launch {
+                        val logId = repo.completeFuzzy(base.copy(tagId = tagId))
+                        logForm = LogForm("完成了：${base.title}", 30, tagId, null, base.id, logId)
+                    }
                     fuzzyForm = null
                 }
             },
@@ -1034,17 +1057,19 @@ fun BufferRoot(
             onDismiss = { logForm = null },
             onSave = { content, minutes, tagId ->
                 scope.launch {
-                    repo.addLog(
-                        ActivityLog(
-                            id = 0L,
-                            content = content,
-                            durationMinutes = minutes,
-                            tagId = tagId,
-                            occurredAt = Clock.nowMillis(),
-                            exactEventId = form.exactId,
-                            fuzzyEventId = form.fuzzyId,
-                        ),
+                    // 有 id 就是改那一条；否则才是新增。
+                    // 以前无条件 addLog，于是「改」之后原记录还在、又插一条新的，
+                    // 记录页两条并存、统计也跟着翻倍。
+                    val log = ActivityLog(
+                        id = form.id ?: 0L,
+                        content = content,
+                        durationMinutes = minutes,
+                        tagId = tagId,
+                        occurredAt = form.occurredAt ?: Clock.nowMillis(),
+                        exactEventId = form.exactId,
+                        fuzzyEventId = form.fuzzyId,
                     )
+                    if (form.id != null) repo.updateLog(log) else repo.addLog(log)
                 }
                 logForm = null
             },

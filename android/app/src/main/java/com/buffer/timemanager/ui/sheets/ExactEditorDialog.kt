@@ -75,7 +75,9 @@ fun ExactEditorDialog(
         repeat: String,
     ) -> Unit,
     onDelete: (() -> Unit)?,
-    onComplete: (() -> Unit)?,
+    // 带上弹窗里当前选中的标签：用户常常「选好分类，直接点标记完成」，
+    // 不给这个值就会拿打开弹窗时的旧快照去写日志，记录里就变成未分类。
+    onComplete: ((tagId: Long?) -> Unit)?,
     anchor: TapAnchor? = null,
 ) {
     val key = base?.id ?: -1L
@@ -142,7 +144,7 @@ fun ExactEditorDialog(
                             color = MaterialTheme.colorScheme.primary,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onComplete()
+                                onComplete(tagId)
                             },
                         )
                     }

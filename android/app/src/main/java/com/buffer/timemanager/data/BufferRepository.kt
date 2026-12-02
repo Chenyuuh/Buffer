@@ -18,6 +18,9 @@ import java.time.LocalDate
 /** 番茄钟今日战绩。只统计 FOCUS 阶段且已完成的会话。 */
 data class PomodoroStats(val count: Int = 0, val minutes: Int = 0)
 
+/** 专注结束后写的记录前缀；同一个日程确实可以专注很多次，整理时不合并这类记录。 */
+private const val POMODORO_LOG_PREFIX = "专注 "
+
 /**
  * 唯一的数据入口。UI 只跟它打交道，不直接碰 DAO 或数据库。
  */
@@ -94,22 +97,35 @@ class BufferRepository(
         notifyDataChanged()
     }
 
-    /** 标记完成：写一条活动记录；重复日程顺手排下一次。 */
+    /**
+     * 标记完成：写一条活动记录；重复日程顺手排下一次。
+     *
+     * 以库里那一行为准：调用方可能拿着「打开弹窗那一刻」的快照，
+     * 期间用户改过的分类只在[event]上，所以标签取调用方给的最新值并回写。
+     */
     suspend fun completeExact(event: ExactEvent): Long? {
         var nextId: Long? = null
         db.withTransaction {
-            exactDao.setDone(event.id, true)
+            val stored = exactDao.findById(event.id) ?: return@withTransaction
+            // 只有标签允许被这次完成覆盖，其余字段一律用库里已保存的
+            val current = if (stored.tagId != event.tagId) {
+                stored.copy(tagId = event.tagId).also { exactDao.update(it) }
+            } else {
+                stored
+            }
+            if (stored.done) return@withTransaction
+            exactDao.setDone(current.id, true)
             logDao.insert(
                 ActivityLog(
-                    content = event.title,
-                    durationMinutes = event.durationMinutes.toInt(),
-                    tagId = event.tagId,
+                    content = current.title,
+                    durationMinutes = current.durationMinutes.toInt(),
+                    tagId = current.tagId,
                     occurredAt = System.currentTimeMillis(),
-                    exactEventId = event.id
+                    exactEventId = current.id
                 )
             )
-            if (event.repeats) {
-                val next = nextOccurrence(event)
+            if (current.repeats) {
+                val next = nextOccurrence(current)
                 if (next != null) {
                     nextId = exactDao.insert(next)
                     exactDao.findById(nextId!!)?.let { scheduler.schedule(it) }
@@ -176,20 +192,36 @@ class BufferRepository(
 
     suspend fun deleteFuzzy(event: FuzzyEvent) = fuzzyDao.delete(event)
 
-    suspend fun completeFuzzy(event: FuzzyEvent) {
-        val now = System.currentTimeMillis()
+    /**
+     * 缓冲事项标记完成：置 DONE 并写一条记录，返回该记录的 id。
+     *
+     * 返回 id 是为了让紧接着弹出的「补时长」弹窗去改这一条，
+     * 而不是再插一条 —— 以前一次完成会在记录页留下两条。
+     */
+    suspend fun completeFuzzy(event: FuzzyEvent): Long? {
+        var logId: Long? = null
         db.withTransaction {
-            fuzzyDao.setStatus(event.id, FuzzyStatus.DONE, now)
-            logDao.insert(
+            val stored = fuzzyDao.findById(event.id) ?: return@withTransaction
+            // 同 completeExact：标签以调用方最新选择的为准
+            val current = if (stored.tagId != event.tagId) {
+                stored.copy(tagId = event.tagId).also { fuzzyDao.update(it) }
+            } else {
+                stored
+            }
+            if (stored.status == FuzzyStatus.DONE) return@withTransaction
+            val now = System.currentTimeMillis()
+            fuzzyDao.setStatus(current.id, FuzzyStatus.DONE, now)
+            logId = logDao.insert(
                 ActivityLog(
-                    content = "完成了：${event.title}",
-                    tagId = event.tagId,
+                    content = "完成了：${current.title}",
+                    tagId = current.tagId,
                     occurredAt = now,
-                    fuzzyEventId = event.id
+                    fuzzyEventId = current.id
                 )
             )
         }
         notifyDataChanged()
+        return logId
     }
 
     /** 往后推窗口，而不是把水位清零——用户主动“缓缓”也是一种自由。 */
@@ -307,6 +339,93 @@ class BufferRepository(
                 )
             }
         )
+    }
+
+    // ---------------------------------------------------------------- 记录整理
+
+    /**
+     * 一次「整理记录」的完整计划：先算清楚再执行。
+     *
+     * 这样弹窗里能先把数量摆给用户看，也不会出现「一边扫一边改、
+     * 刚补好的行又被下一轮算进去」。
+     */
+    data class LogCleanupPlan(
+        /** 合并之后保留的那一行（分类、时长已经并好） */
+        val keep: List<ActivityLog> = emptyList(),
+        /** 被合并掉的行 id */
+        val dropIds: List<Long> = emptyList(),
+        /** 记录 id → 从关联日程补回来的分类 */
+        val fillTags: Map<Long, Long> = emptyMap(),
+    ) {
+        val mergeRows: Int get() = dropIds.size
+        val fillCount: Int get() = fillTags.size
+        val isEmpty: Boolean get() = mergeRows == 0 && fillCount == 0
+    }
+
+    /**
+     * 扫描历史遗留问题，只算不改：
+     * 1. 同一条日程下标题相同的重复记录 —— 旧版「编辑变成新增」和「完成写两条」留下的；
+     * 2. 关联日程已经有分类、记录自己却没有分类的条目。
+     *
+     * 手记（没挂日程的）一律不碰；「专注 N 分钟」也不合并 ——
+     * 同一个日程确实可以专注很多次。真正写入见 [applyLogCleanup]。
+     */
+    suspend fun logCleanupPlan(): LogCleanupPlan {
+        val logs = logDao.listAll()
+        val exactTags = exactDao.listAll().associate { it.id to it.tagId }
+        val fuzzyTags = fuzzyDao.listAll().associate { it.id to it.tagId }
+
+        fun tagOfLinkedEvent(log: ActivityLog): Long? =
+            log.exactEventId?.let { exactTags[it] } ?: log.fuzzyEventId?.let { fuzzyTags[it] }
+
+        val keep = mutableListOf<ActivityLog>()
+        val dropIds = mutableListOf<Long>()
+
+        logs.asSequence()
+            .filter { it.exactEventId != null || it.fuzzyEventId != null }
+            .filterNot { it.content.startsWith(POMODORO_LOG_PREFIX) }
+            .groupBy { Triple(it.content, it.exactEventId, it.fuzzyEventId) }
+            .values
+            .filter { it.size > 1 }
+            .forEach { group ->
+                val ordered = group.sortedBy { it.occurredAt }
+                keep += ordered.first().copy(
+                    // 分类取最后一次修改的结果；一次都没设过才回落到关联日程
+                    tagId = ordered.lastOrNull { it.tagId != null }?.tagId
+                        ?: tagOfLinkedEvent(ordered.first()),
+                    // 时长取最后一次填写的结果（先写 0 分钟、再补成 30 的那种）
+                    durationMinutes = ordered.last().durationMinutes,
+                )
+                dropIds += ordered.drop(1).map { it.id }
+            }
+
+        // 合并之后还活着的行才需要补分类
+        val mergedIds = keep.mapTo(HashSet()) { it.id }
+        val fillTags = logs.asSequence()
+            .filterNot { it.id in dropIds }
+            .filterNot { it.id in mergedIds }
+            .mapNotNull { log ->
+                if (log.tagId != null) return@mapNotNull null
+                val tagId = tagOfLinkedEvent(log) ?: return@mapNotNull null
+                log.id to tagId
+            }
+            .toMap()
+
+        return LogCleanupPlan(keep, dropIds, fillTags)
+    }
+
+    /** 执行 [logCleanupPlan] 算出来的结果；整批一个事务，失败不会只改一半。 */
+    suspend fun applyLogCleanup(plan: LogCleanupPlan) {
+        if (plan.isEmpty) return
+        db.withTransaction {
+            val byId = logDao.listAll().associateBy { it.id }
+            plan.keep.forEach { merged -> byId[merged.id]?.let { logDao.update(merged) } }
+            plan.dropIds.forEach { id -> byId[id]?.let { logDao.delete(it) } }
+            plan.fillTags.forEach { (logId, tagId) ->
+                byId[logId]?.let { logDao.update(it.copy(tagId = tagId)) }
+            }
+        }
+        notifyDataChanged()
     }
 
     // ---------------------------------------------------------------- 备份 / 清空

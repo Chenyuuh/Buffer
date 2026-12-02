@@ -57,7 +57,8 @@ fun FuzzyEditorDialog(
         tagId: Long?,
     ) -> Unit,
     onDelete: (() -> Unit)?,
-    onComplete: (() -> Unit)?,
+    // 同 ExactEditorDialog：完成时把弹窗里选中的标签带出去
+    onComplete: ((tagId: Long?) -> Unit)?,
     onPostpone: ((Int) -> Unit)?,
     anchor: TapAnchor? = null,
 ) {
@@ -135,7 +136,7 @@ fun FuzzyEditorDialog(
                             color = MaterialTheme.colorScheme.primary,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onComplete()
+                                onComplete(tagId)
                             },
                         )
                     }

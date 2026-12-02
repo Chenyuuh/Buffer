@@ -271,13 +271,19 @@ class PomodoroViewModel(
             current.completedFocusCount
         }
         if (finished == PomodoroPhase.FOCUS) {
-            // 记录页能看见「这条专注属于哪个日程」：把 exactEventId 一起写进去
+            // 记录页能看见「这条专注属于哪个日程」：把 exactEventId 一起写进去；
+            // 分类也从那个日程继承 —— 否则长按日程开的专注做完，记录里还是「未分类」。
+            val boundId = current.scheduleId
+            val inheritTag = boundId?.let { id ->
+                runCatching { repo.exactById(id)?.tagId }.getOrNull()
+            }
             runCatching {
                 repo.addLog(
                     ActivityLog(
                         content = "专注 $minutes 分钟",
                         durationMinutes = minutes,
-                        exactEventId = current.scheduleId,
+                        tagId = inheritTag,
+                        exactEventId = boundId,
                         occurredAt = Clock.nowMillis(),
                     )
                 )

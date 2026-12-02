@@ -54,6 +54,7 @@ import androidx.compose.foundation.shape.CircleShape
 import com.buffer.timemanager.AppContainer
 import com.buffer.timemanager.BuildConfig
 import com.buffer.timemanager.data.AppSettings
+import com.buffer.timemanager.data.BufferRepository
 import com.buffer.timemanager.data.ThemeMode
 import com.buffer.timemanager.notify.Notifications
 import com.buffer.timemanager.ui.components.ConfirmDialog
@@ -101,6 +102,7 @@ fun SettingsScreen(
 
     var message by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var cleanupPlan by remember { mutableStateOf<BufferRepository.LogCleanupPlan?>(null) }
 
     // 系统通知权限的真实状态。只在进入页面时求值一次是不够的：用户从系统设置页
     // 返回时，SettingsScreen 一直挂在 Tab 里、没有重建，remember 会一直拿着旧值，
@@ -346,6 +348,24 @@ fun SettingsScreen(
             )
             InsetDivider()
             SettingActionRow(
+                icon = Icons.Rounded.Refresh,
+                tint = MaterialTheme.colorScheme.tertiary,
+                title = "整理记录",
+                subtitle = "合并重复、补齐分类",
+                onClick = {
+                    scope.launch {
+                        val plan = withContext(Dispatchers.IO) { repo.logCleanupPlan() }
+                        if (plan.isEmpty) {
+                            message = "记录很干净，没有要整理的。"
+                        } else {
+                            cleanupPlan = plan
+                        }
+                    }
+                },
+                modifier = Modifier.captureTapAnchor(anchor),
+            )
+            InsetDivider()
+            SettingActionRow(
                 icon = Icons.Rounded.Settings,
                 tint = MaterialTheme.colorScheme.error,
                 title = "清空所有数据",
@@ -357,6 +377,31 @@ fun SettingsScreen(
         }
 
         Spacer(Modifier.height(96.dp))
+    }
+
+    cleanupPlan?.let { plan ->
+        ConfirmDialog(
+            title = "整理记录？",
+            text = buildString {
+                append("同一条日程下重复生成的记录会合并成一条：时间留最早的那次，")
+                append("分类和时长留你最后改的那次；")
+                append("关联日程已经有分类、记录自己还没分类的，按日程补回来。\n\n")
+                append("这次找到：")
+                if (plan.mergeRows > 0) append("可合并 ${plan.mergeRows} 条")
+                if (plan.mergeRows > 0 && plan.fillCount > 0) append("，")
+                if (plan.fillCount > 0) append("缺分类 ${plan.fillCount} 条")
+                append("。\n只改活动记录，不动日程、缓冲池和待办。")
+            },
+            confirmLabel = "开始整理",
+            onConfirm = {
+                scope.launch {
+                    withContext(Dispatchers.IO) { repo.applyLogCleanup(plan) }
+                    message = "整理完成：合并 ${plan.mergeRows} 条，补分类 ${plan.fillCount} 条。"
+                }
+                cleanupPlan = null
+            },
+            onDismiss = { cleanupPlan = null },
+        )
     }
 
     if (confirmClear) {
