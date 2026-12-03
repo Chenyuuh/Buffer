@@ -1,13 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 60,
-  "versionName": "5.0.5",
+  "versionCode": 61,
+  "versionName": "5.0.6",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.5/Buffer-5.0.5.apk",
-  "sha256": "9bd7ad87acba6a1f165262d471df68cbea94e4725617898247aafc78b7b2062f",
-  "sizeBytes": 20606557,
-  "notes": [
-    "feat: 弹层更轻、背景固定、Deepen 不闪、全局水波纹、关于 Buffer，发布 5.0.5 (60)"
-  ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.5"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.6/Buffer-5.0.6.apk",
+  "sha256": "c4ec4dcf751d3fd78028594bc3e3c0026e80cb64ad01e1fdb556461d2bbdd4cf",
+  "sizeBytes": 20639329,
+  "notes": ["feat: 双 UI 风格切换与液态玻璃，发布 5.0.6 (61)"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.6"
 }
