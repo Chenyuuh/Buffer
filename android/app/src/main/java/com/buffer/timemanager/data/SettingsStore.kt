@@ -27,6 +27,10 @@ data class AppSettings(
     val fuzzyNotifyEnabled: Boolean = true,
     val weekStartMonday: Boolean = true,
     val dailyDigestEnabled: Boolean = true,
+    // v4.1.0 首页默认状态：false = 收起成两个计数圆，true = 直接展开成两栏
+    val homeExpandedByDefault: Boolean = false,
+    // 上次导出备份的时刻，只用来在设置里提示「多久没备份了」
+    val lastBackupAt: Long = 0L,
     val hasSeenOnboarding: Boolean = false,
     // v2.1.0 番茄钟：只追加，默认值就是「25 / 5 / 15 / 有声」
     val pomodoroFocusMinutes: Int = 25,
@@ -68,6 +72,12 @@ class SettingsStore(context: Context) {
     suspend fun setDailyDigestEnabled(enabled: Boolean) = edit(Keys.DIGEST) { enabled.toString() }
 
     suspend fun markOnboardingSeen() = edit(Keys.ONBOARDING) { "true" }
+
+    suspend fun setHomeExpandedByDefault(expanded: Boolean) =
+        edit(Keys.HOME_EXPANDED) { expanded.toString() }
+
+    suspend fun markBackupDone() =
+        edit(Keys.LAST_BACKUP_AT) { System.currentTimeMillis().toString() }
 
     // ---------------------------------------------------------------- 番茄钟（v2.1.0 追加）
 
@@ -141,6 +151,8 @@ class SettingsStore(context: Context) {
         weekStartMonday = this[Keys.WEEK_START]?.toBooleanStrictOrNull() ?: true,
         dailyDigestEnabled = this[Keys.DIGEST]?.toBooleanStrictOrNull() ?: true,
         hasSeenOnboarding = this[Keys.ONBOARDING]?.toBooleanStrictOrNull() ?: false,
+        homeExpandedByDefault = this[Keys.HOME_EXPANDED]?.toBooleanStrictOrNull() ?: false,
+        lastBackupAt = this[Keys.LAST_BACKUP_AT]?.toLongOrNull() ?: 0L,
         pomodoroFocusMinutes = this[Keys.POMO_FOCUS]?.toIntOrNull()?.coerceIn(1, 180) ?: 25,
         pomodoroShortBreak = this[Keys.POMO_SHORT_BREAK]?.toIntOrNull()?.coerceIn(1, 60) ?: 5,
         pomodoroLongBreak = this[Keys.POMO_LONG_BREAK]?.toIntOrNull()?.coerceIn(1, 120) ?: 15,
@@ -162,6 +174,7 @@ class SettingsStore(context: Context) {
         val DIGEST = stringPreferencesKey("daily_digest_enabled")
         val ONBOARDING = stringPreferencesKey("has_seen_onboarding")
         val LAST_BACKUP_AT = stringPreferencesKey("last_backup_at")
+        val HOME_EXPANDED = stringPreferencesKey("home_expanded_by_default")
 
         // v2.1.0 番茄钟：旧键一个都没动，这里只追加
         val POMO_FOCUS = stringPreferencesKey("pomodoro_focus_minutes")

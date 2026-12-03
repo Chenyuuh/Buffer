@@ -180,6 +180,7 @@ fun TodayScreen(
     onDeleteTodo: (Todo) -> Unit,
     onOpenDayLog: (ExactEvent) -> Unit,
     anchor: TapAnchor? = null,
+    startExpanded: Boolean = false,
 ) {
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
     val ctx = LocalContext.current
@@ -193,7 +194,7 @@ fun TodayScreen(
     val entrancePlaying = rememberEntrancePlayback("today")
 
     // ---------------- 两态状态机 ----------------
-    var hero by rememberSaveable { mutableStateOf(true) }
+    var hero by rememberSaveable { mutableStateOf(!startExpanded) }
 
     // 数字 morph 的唯一来源：hero 放大 2.6 倍，工作态回到 1 倍。
     // 欠阻尼 0.72 / 380 —— 落回小徽章时收得干脆、末尾带一点回弹。
@@ -588,13 +589,14 @@ private fun HeroToday(
                     text = "自若",
                     modifier = Modifier
                         .offset(
-                            x = with(density) { (bufferWidth * 0.54f).toDp() },
-                            y = 32.dp,
+                            x = with(density) { (bufferWidth * 0.50f).toDp() },
+                            y = 6.dp,
                         ),
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 9.sp,
-                    color = cs.onSurface.copy(alpha = 0.20f),
+                    fontSize = 92.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 12.sp,
+                    lineHeight = 96.sp,
+                    color = cs.onSurface.copy(alpha = 0.085f),
                 )
                 Text(
                     text = "Buffer",

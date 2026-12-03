@@ -65,6 +65,10 @@ import com.buffer.timemanager.ui.components.InsetRow
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.captureTapAnchor
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Shield
 import com.buffer.timemanager.ui.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,6 +92,7 @@ fun SettingsScreen(
     settings: AppSettings,
     anchor: TapAnchor? = null,
     onReplayOnboarding: () -> Unit,
+    onOpenGuide: () -> Unit = {},
     /** 点「检查更新」。状态由上层持有，设置页只负责显示。 */
     onCheckUpdate: () -> Unit = {},
     updateState: UpdateState = UpdateState.Idle,
@@ -102,6 +107,8 @@ fun SettingsScreen(
 
     var message by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var showLicense by remember { mutableStateOf(false) }
     var cleanupPlan by remember { mutableStateOf<BufferRepository.LogCleanupPlan?>(null) }
 
     // 系统通知权限的真实状态。只在进入页面时求值一次是不够的：用户从系统设置页
@@ -126,6 +133,7 @@ fun SettingsScreen(
                 }
                 "备份已导出。换个手机、重装、换代升级，都靠这份文件兜底。"
             }.getOrElse { "导出失败：${it.message}" }
+            if (message?.startsWith("备份已导出") == true) store.markBackupDone()
         }
     }
 
@@ -210,30 +218,53 @@ fun SettingsScreen(
                 checked = settings.weekStartMonday,
                 onChange = { scope.launch { store.setWeekStartMonday(it) } },
             )
+            InsetDivider()
+            SettingSwitchRow(
+                title = "首页默认展开",
+                subtitle = "关掉时启动是收起态，点日期再展开",
+                checked = settings.homeExpandedByDefault,
+                onChange = { scope.launch { store.setHomeExpandedByDefault(it) } },
+            )
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------------- 新手教程 ----------------
+        // ---------------- 专注 ----------------
         InsetGroup(
             modifier = Modifier.fillMaxWidth(),
             tintAlpha = 0.40f,
-            title = "新手教程",
+            title = "专注",
         ) {
-            InsetRow(minHeight = 56.dp, onClick = onReplayOnboarding) {
-                Text(
-                    text = "再看一遍",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            SettingPillRow(
+                title = "专注时长",
+                options = listOf(25, 45, 50),
+                selected = settings.pomodoroFocusMinutes,
+                suffix = " 分钟",
+                onSelect = { scope.launch { store.setPomodoroFocusMinutes(it) } },
+            )
+            InsetDivider()
+            SettingPillRow(
+                title = "短休息",
+                options = listOf(5, 10),
+                selected = settings.pomodoroShortBreak,
+                suffix = " 分钟",
+                onSelect = { scope.launch { store.setPomodoroShortBreak(it) } },
+            )
+            InsetDivider()
+            SettingPillRow(
+                title = "长休息",
+                options = listOf(15, 20, 30),
+                selected = settings.pomodoroLongBreak,
+                suffix = " 分钟",
+                onSelect = { scope.launch { store.setPomodoroLongBreak(it) } },
+            )
+            InsetDivider()
+            SettingSwitchRow(
+                title = "结束提示音",
+                subtitle = "计时结束时响一声",
+                checked = settings.pomodoroSoundEnabled,
+                onChange = { scope.launch { store.setPomodoroSoundEnabled(it) } },
+            )
         }
 
         Spacer(Modifier.height(12.dp))
@@ -324,6 +355,64 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        // ---------------- 帮助 ----------------
+        InsetGroup(
+            modifier = Modifier.fillMaxWidth(),
+            tintAlpha = 0.40f,
+            title = "帮助",
+        ) {
+            SettingActionRow(
+                icon = Icons.Rounded.MenuBook,
+                tint = MaterialTheme.colorScheme.primary,
+                title = "功能手册",
+                subtitle = "每个功能在哪儿、点了会怎样",
+                onClick = onOpenGuide,
+            )
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.ChevronRight,
+                tint = MaterialTheme.colorScheme.secondary,
+                title = "新手教程",
+                subtitle = "九页，从两种日程讲到备份",
+                onClick = onReplayOnboarding,
+            )
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Shield,
+                tint = MaterialTheme.colorScheme.tertiary,
+                title = "隐私说明",
+                subtitle = "数据只在这台手机上",
+                onClick = { showPrivacy = true },
+            )
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Code,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                title = "开源许可",
+                subtitle = "PolyForm Noncommercial 1.0.0",
+                onClick = { showLicense = true },
+            )
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Chat,
+                tint = MaterialTheme.colorScheme.primary,
+                title = "意见反馈",
+                subtitle = "打开 GitHub Issues",
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/Chenyuuh/Buffer/issues"),
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         // ---------------- 数据 ----------------
         InsetGroup(
             modifier = Modifier.fillMaxWidth(),
@@ -334,7 +423,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.FileDownload,
                 tint = MaterialTheme.colorScheme.primary,
                 title = "导出备份",
-                subtitle = null,
+                subtitle = backupHint(settings.lastBackupAt),
                 onClick = { exportLauncher.launch("buffer-${LocalDate.now()}.json") },
             )
             InsetDivider()
@@ -418,6 +507,72 @@ fun SettingsScreen(
             },
             onDismiss = { confirmClear = false },
         )
+    }
+
+    if (showPrivacy) {
+        ConfirmDialog(
+            title = "隐私说明",
+            text = "Buffer 没有账号、没有服务器，日程、记录、标签和备份都只存在这台手机的本地数据库里。\n\n"
+                + "「生活小票」的手机使用情况由系统提供，只在你说「显示」的时候读一次，用完就丢，不上传、不写进备份。"
+                + "被隐藏的应用只是不再显示在这张小票上，系统里的使用记录我们既读不到也删不掉。\n\n"
+                + "导出的备份 JSON 由你自己保管，发给谁、放在哪儿都由你决定。",
+            confirmLabel = "知道了",
+            onConfirm = { showPrivacy = false },
+            onDismiss = { showPrivacy = false },
+        )
+    }
+
+    if (showLicense) {
+        ConfirmDialog(
+            title = "开源许可",
+            text = "Buffer 以 PolyForm Noncommercial License 1.0.0 发布：可以自己用、改、分享，不能商用。\n\n"
+                + "用到的开源项目：Jetpack Compose、Room、Glance（Apache License 2.0），"
+                + "Kotlin 与 kotlinx.coroutines（Apache License 2.0）。\n\n"
+                + "玻璃折射的规范参考了 glisse（MIT License）。完整许可见仓库根目录的 LICENSE 与 NOTICE。",
+            confirmLabel = "知道了",
+            onConfirm = { showLicense = false },
+            onDismiss = { showLicense = false },
+        )
+    }
+}
+
+/** 三选一之类的小选项行：标题在左，胶囊在右。 */
+@Composable
+private fun SettingPillRow(
+    title: String,
+    options: List<Int>,
+    selected: Int,
+    suffix: String,
+    onSelect: (Int) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { value ->
+                PillButton(
+                    text = "$value$suffix",
+                    selected = value == selected,
+                    onClick = { onSelect(value) },
+                )
+            }
+        }
+    }
+}
+
+/** 「上次备份：3 天前」/「还没有备份过」。 */
+private fun backupHint(lastBackupAt: Long): String {
+    if (lastBackupAt <= 0L) return "还没有导出过备份"
+    val days = ((System.currentTimeMillis() - lastBackupAt) / 86_400_000L).coerceAtLeast(0L)
+    return when (days) {
+        0L -> "上次备份：今天"
+        1L -> "上次备份：昨天"
+        else -> "上次备份：$days 天前"
     }
 }
 

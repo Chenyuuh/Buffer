@@ -142,6 +142,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
+import com.buffer.timemanager.ui.onboarding.FeatureGuideOverlay
 import com.buffer.timemanager.ui.onboarding.OnboardingOverlay
 import com.buffer.timemanager.ui.screens.PomodoroScreen
 import com.buffer.timemanager.ui.screens.RecordsScreen
@@ -314,6 +315,7 @@ fun BufferRoot(
     var pomodoroTarget by remember { mutableStateOf<ExactEvent?>(null) }
     // 新手教程：首次启动自动弹一次；设置页「再看一遍」随时重放
     var onboarding by rememberSaveable { mutableStateOf(false) }
+    var guideOpen by rememberSaveable { mutableStateOf(false) }
 
     // 面包屑/前台服务共用的 context（专注服务要它）
     val context = LocalContext.current
@@ -665,6 +667,7 @@ fun BufferRoot(
                             logForm = LogForm("完成了：${event.title}", 30, event.tagId, event.id, null)
                         },
                         anchor = anchor,
+                        startExpanded = settings?.homeExpandedByDefault == true,
                     )
 
                     Tab.FOCUS -> PomodoroScreen(
@@ -768,6 +771,7 @@ fun BufferRoot(
                                 settings = s,
                                 anchor = anchor,
                                 onReplayOnboarding = { onboarding = true },
+                                onOpenGuide = { guideOpen = true },
                                 onCheckUpdate = { updateVm.check(manual = true) },
                                 updateState = updateState,
                             )
@@ -819,11 +823,21 @@ fun BufferRoot(
             onDelete = { todo -> scope.launch { repo.deleteTodo(todo) } },
         )
 
+        // 功能手册：逐条列出每个功能在哪、点了会怎样，随时可以关掉
+        FeatureGuideOverlay(visible = guideOpen, onDismiss = { guideOpen = false })
+
         // 新手教程：盖在整个窗口上（含底栏与 FAB）。跳过与「开始使用」都走 onDone。
-        OnboardingOverlay(visible = onboarding) {
-            settings?.let { scope.launch { store.markOnboardingSeen() } }
-            onboarding = false
-        }
+        OnboardingOverlay(
+            visible = onboarding,
+            onOpenGuide = {
+                onboarding = false
+                guideOpen = true
+            },
+            onDone = {
+                settings?.let { scope.launch { store.markOnboardingSeen() } }
+                onboarding = false
+            },
+        )
 
         // 专注：整层覆盖（含底栏、FAB、状态栏区域），教程之上、弹层之下
         FocusOverlay(
