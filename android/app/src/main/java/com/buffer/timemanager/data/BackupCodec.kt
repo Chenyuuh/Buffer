@@ -27,10 +27,14 @@ object BackupCodec {
         val logs: List<ActivityLog>,
         val todos: List<Todo>,
         /** v3.8.0 起导出番茄钟会话；旧备份没有该数组时为空。 */
-        val pomodoros: List<PomodoroSession> = emptyList()
+        val pomodoros: List<PomodoroSession> = emptyList(),
+        /** 5.0.0 起导出习惯与打卡；旧备份没有这两个数组时为空。 */
+        val habits: List<Habit> = emptyList(),
+        val checkIns: List<HabitCheckIn> = emptyList()
     ) {
         val totalCount: Int
-            get() = tags.size + exacts.size + fuzzies.size + logs.size + todos.size + pomodoros.size
+            get() = tags.size + exacts.size + fuzzies.size + logs.size + todos.size +
+                pomodoros.size + habits.size + checkIns.size
     }
 
     fun export(
@@ -40,6 +44,8 @@ object BackupCodec {
         logs: List<ActivityLog>,
         todos: List<Todo>,
         pomodoros: List<PomodoroSession> = emptyList(),
+        habits: List<Habit> = emptyList(),
+        checkIns: List<HabitCheckIn> = emptyList(),
         appVersion: String
     ): String {
         val root = JSONObject()
@@ -55,6 +61,8 @@ object BackupCodec {
         root.put("activityLogs", JSONArray(logs.map { it.toJson() }))
         root.put("todos", JSONArray(todos.map { it.toJson() }))
         root.put("pomodoroSessions", JSONArray(pomodoros.map { it.toJson() }))
+        root.put("habits", JSONArray(habits.map { it.toJson() }))
+        root.put("habitCheckIns", JSONArray(checkIns.map { it.toJson() }))
         return root.toString(2)
     }
 
@@ -76,7 +84,9 @@ object BackupCodec {
             fuzzies = root.array("fuzzyEvents").mapObjects(::fuzzyFrom),
             logs = root.array("activityLogs").mapObjects(::logFrom),
             todos = root.array("todos").mapObjects(::todoFrom),
-            pomodoros = root.array("pomodoroSessions").mapObjects(::pomodoroFrom)
+            pomodoros = root.array("pomodoroSessions").mapObjects(::pomodoroFrom),
+            habits = root.array("habits").mapObjects(::habitFrom),
+            checkIns = root.array("habitCheckIns").mapObjects(::habitCheckInFrom)
         )
     }
 
@@ -115,6 +125,24 @@ object BackupCodec {
         put("notifiedStage", notifiedStage)
         // null 表示跟随时间，旧版本没有这个字段；导出时省略，保持旧格式可读
         if (manualProgress != null) put("manualProgress", manualProgress)
+    }
+
+    private fun Habit.toJson() = JSONObject().apply {
+        put("id", id)
+        put("name", name)
+        put("emoji", emoji)
+        put("color", color)
+        put("dailyGoal", dailyGoal)
+        put("unit", unit)
+        put("createdAt", createdAt)
+        put("archived", archived)
+    }
+
+    private fun HabitCheckIn.toJson() = JSONObject().apply {
+        put("habitId", habitId)
+        put("epochDay", epochDay)
+        put("count", count)
+        put("updatedAt", updatedAt)
     }
 
     private fun ActivityLog.toJson() = JSONObject().apply {
@@ -171,6 +199,24 @@ object BackupCodec {
         repeatRule = o.optString("repeatRule", RepeatRule.NONE),
         done = o.optBoolean("done", false),
         createdAt = o.optLong("createdAt", System.currentTimeMillis())
+    )
+
+    private fun habitFrom(o: JSONObject) = Habit(
+        id = o.optLong("id", 0L),
+        name = o.optString("name", "未命名习惯"),
+        emoji = o.optString("emoji", "🌱"),
+        color = o.optLong("color", 0xFF4FAE7EL),
+        dailyGoal = o.optInt("dailyGoal", 1).coerceAtLeast(1),
+        unit = o.optString("unit", "次"),
+        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+        archived = o.optBoolean("archived", false)
+    )
+
+    private fun habitCheckInFrom(o: JSONObject) = HabitCheckIn(
+        habitId = o.optLong("habitId", 0L),
+        epochDay = o.optLong("epochDay", 0L),
+        count = o.optInt("count", 1).coerceAtLeast(1),
+        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
     )
 
     private fun fuzzyFrom(o: JSONObject) = FuzzyEvent(

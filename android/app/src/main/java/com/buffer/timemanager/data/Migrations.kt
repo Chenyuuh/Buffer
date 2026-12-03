@@ -82,9 +82,40 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/**
+ * v4 → v5：习惯与打卡（5.0.0）。
+ *
+ * 两张新表，不碰任何老表。`habits.archived` / `habit_checkins.count` 都是 NOT NULL 带默认，
+ * 新表没有历史数据，直接建即可。
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `habits` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL, " +
+                "`emoji` TEXT NOT NULL, " +
+                "`color` INTEGER NOT NULL, " +
+                "`dailyGoal` INTEGER NOT NULL, " +
+                "`unit` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, " +
+                "`archived` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `habit_checkins` (" +
+                "`habitId` INTEGER NOT NULL, " +
+                "`epochDay` INTEGER NOT NULL, " +
+                "`count` INTEGER NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`habitId`, `epochDay`))"
+        )
+    }
+}
+
 /** 唯一的迁移清单。★ 只应存在这一份，[BufferDatabase] 通过它注册。 */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
     MIGRATION_3_4,
+    MIGRATION_4_5,
 )

@@ -43,6 +43,7 @@ class BufferRepository(
     private val todoDao = db.todoDao()
     private val maintenanceDao = db.maintenanceDao()
     private val pomodoroDao = db.pomodoroDao()
+    private val habitDao = db.habitDao()
 
     // ---------------------------------------------------------------- 查询
 
@@ -67,6 +68,45 @@ class BufferRepository(
     suspend fun fuzzyById(id: Long): FuzzyEvent? = fuzzyDao.findById(id)
 
     suspend fun loadTags(): List<Tag> = tagDao.listAll()
+
+    // ---------------------------------------------------------------- 习惯
+
+    val habits: Flow<List<Habit>> = habitDao.observeAll()
+    val habitCheckIns: Flow<List<HabitCheckIn>> = habitDao.observeCheckIns()
+
+    suspend fun saveHabit(habit: Habit): Long {
+        val id = if (habit.id == 0L) {
+            habitDao.insert(habit)
+        } else {
+            habitDao.update(habit)
+            habit.id
+        }
+        notifyDataChanged()
+        return id
+    }
+
+    /** 删习惯连打卡一起删：热力图和统计都不该再看见它。 */
+    suspend fun deleteHabit(habit: Habit) {
+        habitDao.deleteCheckIns(habit.id)
+        habitDao.deleteById(habit.id)
+        notifyDataChanged()
+    }
+
+    /**
+     * 点一下打卡：没到目标就 +1，到了目标再点一次清零（撤销）。
+     *
+     * 返回新值，调用方可以直接用它播「满格」的那一下动效。
+     */
+    suspend fun toggleHabitCheck(habit: Habit, epochDay: Long, current: Int): Int {
+        val next = if (current >= habit.dailyGoal) 0 else current + 1
+        if (next == 0) {
+            habitDao.deleteCheckIn(habit.id, epochDay)
+        } else {
+            habitDao.upsertCheckIn(HabitCheckIn(habitId = habit.id, epochDay = epochDay, count = next))
+        }
+        notifyDataChanged()
+        return next
+    }
 
     // ---------------------------------------------------------------- 精确日程
 
@@ -439,6 +479,8 @@ class BufferRepository(
         logs = logDao.listAll(),
         todos = todoDao.listAll(),
         pomodoros = pomodoroDao.listAll(),
+        habits = habitDao.listAll(),
+        checkIns = habitDao.listCheckIns(),
         appVersion = appVersion
     )
 
@@ -453,6 +495,8 @@ class BufferRepository(
                 maintenanceDao.clearTodos()
                 maintenanceDao.clearTags()
                 maintenanceDao.clearPomodoros()
+                maintenanceDao.clearHabitCheckIns()
+                maintenanceDao.clearHabits()
                 tagDao.insertAll(payload.tags)
                 exactDao.insertAll(payload.exacts)
                 fuzzyDao.insertAll(payload.fuzzies)
@@ -460,6 +504,9 @@ class BufferRepository(
                 todoDao.insertAll(payload.todos)
                 // 旧备份没有番茄钟数组时是空表；有就恢复
                 pomodoroDao.insertAll(payload.pomodoros)
+                // 旧备份没有习惯数组：空表就是没有习惯，不需要迁移
+                habitDao.insertAll(payload.habits)
+                habitDao.insertCheckIns(payload.checkIns)
             }
             scheduler.rescheduleAll()
         }

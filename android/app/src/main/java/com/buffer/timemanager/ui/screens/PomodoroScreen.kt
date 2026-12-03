@@ -94,6 +94,7 @@ fun PomodoroScreen(
     onReset: () -> Unit,
     onMinutesChange: (Int) -> Unit,
     focusLabel: String? = null,
+    onOpenHabits: () -> Unit = {},
 ) {
     val colorScheme = MaterialTheme.colorScheme
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -124,13 +125,12 @@ fun PomodoroScreen(
             .padding(horizontal = 14.dp),
     ) {
         Spacer(Modifier.height(Spacing.m))
-        Text(
-            text = "专注",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onSurface,
+        DeepenHeader(
+            focus = true,
+            subtitle = "把时间沉进去",
+            onToggle = onOpenHabits,
         )
-        Spacer(Modifier.height(Spacing.xl))
+        Spacer(Modifier.height(10.dp))
 
         if (focusLabel != null) {
             Text(

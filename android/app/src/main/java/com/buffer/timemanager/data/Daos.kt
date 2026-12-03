@@ -167,3 +167,42 @@ interface TodoDao {
     @Query("UPDATE todos SET done = :done, doneAt = :doneAt WHERE id = :id")
     suspend fun setDone(id: Long, done: Boolean, doneAt: Long?)
 }
+
+@Dao
+interface HabitDao {
+    @Query("SELECT * FROM habits WHERE archived = 0 ORDER BY createdAt ASC, id ASC")
+    fun observeAll(): Flow<List<Habit>>
+
+    @Query("SELECT * FROM habit_checkins ORDER BY epochDay ASC")
+    fun observeCheckIns(): Flow<List<HabitCheckIn>>
+
+    @Query("SELECT * FROM habits ORDER BY createdAt ASC, id ASC")
+    suspend fun listAll(): List<Habit>
+
+    @Query("SELECT * FROM habit_checkins ORDER BY epochDay ASC")
+    suspend fun listCheckIns(): List<HabitCheckIn>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(habit: Habit): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(habits: List<Habit>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCheckIns(checkIns: List<HabitCheckIn>)
+
+    @Update
+    suspend fun update(habit: Habit)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCheckIn(checkIn: HabitCheckIn)
+
+    @Query("DELETE FROM habit_checkins WHERE habitId = :habitId")
+    suspend fun deleteCheckIns(habitId: Long)
+
+    @Query("DELETE FROM habit_checkins WHERE habitId = :habitId AND epochDay = :epochDay")
+    suspend fun deleteCheckIn(habitId: Long, epochDay: Long)
+
+    @Query("DELETE FROM habits WHERE id = :habitId")
+    suspend fun deleteById(habitId: Long)
+}

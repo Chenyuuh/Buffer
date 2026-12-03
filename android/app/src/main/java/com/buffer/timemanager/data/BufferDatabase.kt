@@ -20,9 +20,11 @@ import com.buffer.timemanager.data.entity.PomodoroSession
         FuzzyEvent::class,
         ActivityLog::class,
         Todo::class,
-        PomodoroSession::class
+        PomodoroSession::class,
+        Habit::class,
+        HabitCheckIn::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class BufferDatabase : RoomDatabase() {
@@ -33,6 +35,7 @@ abstract class BufferDatabase : RoomDatabase() {
     abstract fun activityLogDao(): ActivityLogDao
     abstract fun todoDao(): TodoDao
     abstract fun pomodoroDao(): PomodoroDao
+    abstract fun habitDao(): HabitDao
     abstract fun maintenanceDao(): MaintenanceDao
 
     companion object {

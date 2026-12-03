@@ -27,6 +27,12 @@ interface MaintenanceDao {
     @Query("DELETE FROM pomodoro_sessions")
     suspend fun clearPomodoros()
 
+    @Query("DELETE FROM habits")
+    suspend fun clearHabits()
+
+    @Query("DELETE FROM habit_checkins")
+    suspend fun clearHabitCheckIns()
+
     @Query("UPDATE exact_events SET tagId = NULL WHERE tagId = :tagId")
     suspend fun detachTagFromExacts(tagId: Long)
 

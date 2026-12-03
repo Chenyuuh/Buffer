@@ -176,6 +176,7 @@ fun TodayScreen(
     onExactLongPress: (ExactEvent) -> Unit = {},
     onFuzzyClick: (FuzzyEvent) -> Unit,
     onQuickAdd: () -> Unit,
+    onOpenQuickAdd: () -> Unit = {},
     onOpenTodoComposer: () -> Unit,
     onToggleTodo: (Todo) -> Unit,
     onDeleteTodo: (Todo) -> Unit,
@@ -183,6 +184,7 @@ fun TodayScreen(
     anchor: TapAnchor? = null,
     startExpanded: Boolean = false,
     forceExpanded: Boolean = false,
+    forceCollapsed: Boolean = false,
 ) {
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
     val ctx = LocalContext.current
@@ -197,6 +199,8 @@ fun TodayScreen(
 
     // ---------------- 两态状态机 ----------------
     var hero by rememberSaveable { mutableStateOf(!startExpanded) }
+    // 聚光引导指到「说一句」时必须回到收起态，否则那个控件不存在
+    LaunchedEffect(forceCollapsed) { if (forceCollapsed) hero = true }
 
     // 引导要指出精确/缓冲两栏和随手记，这几样只在展开态里，所以引导期间钉在展开态
     LaunchedEffect(forceExpanded) {
@@ -271,11 +275,12 @@ fun TodayScreen(
                     onOpenCalendar = onOpenCalendar,
                     onDiagnostics = diagnostics,
                     onQuickAdd = onQuickAdd,
+                    onOpenQuickAdd = onOpenQuickAdd,
                     onCollapse = { hero = false },
                 )
             } else {
                 // ---------------- 工作态：双栏 + 随手记（做减法后的原结构） ----------------
-                Column(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         // 向下拖 >60dp 回 Hero。子级（LazyColumn / verticalScroll）先消费，
@@ -283,6 +288,9 @@ fun TodayScreen(
                         .heroPullGesture(hero, onPull = { hero = true })
                         .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 ) {
+                    // 随手记最多长到「上方还剩两张卡」的位置，再高就在卡片内部滚动
+                    val todosMax = (maxHeight - 320.dp).coerceIn(130.dp, 420.dp)
+                    Column(Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -465,7 +473,7 @@ fun TodayScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    }
                     TodosCard(
                         todos = todos,
                         openCount = openTodos.size,
@@ -474,8 +482,11 @@ fun TodayScreen(
                         onDeleteTodo = onDeleteTodo,
                         compact = compactNote,
                         editing = noteEditing,
+                        overlay = true,
                         modifier = Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
+                            .heightIn(max = todosMax)
                             .tourAnchor("home.todo"),
                     )
                 }
@@ -529,6 +540,7 @@ private fun HeroToday(
     onOpenCalendar: () -> Unit,
     onDiagnostics: () -> Unit,
     onQuickAdd: () -> Unit,
+    onOpenQuickAdd: () -> Unit,
     onCollapse: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -688,36 +700,77 @@ private fun HeroToday(
 
         // ---------------- 底部：右下角「记一笔」悬浮加号 ----------------
         // 自带的 clickable 会先消费点击，所以点它不会把页面展开
-        Box(
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 84.dp)
-                .size(56.dp)
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 84.dp)
                 .graphicsLayer {
                     scaleX = fabScale
                     scaleY = fabScale
                     alpha = fabAlpha
-                }
-                .tapScale(pressedScale = 0.92f) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onQuickAdd()
                 },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxSize(),
-                shape = CircleShape,
-                tint = cs.primary,
-                tintAlpha = 0.90f,
-                elevation = 18.dp,
-                glow = cs.primary,
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(cs.surface.copy(alpha = 0.62f))
+                    .clickable(onClick = onOpenQuickAdd)
+                    .tourAnchor("home.quickAdd")
+                    .padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "说一句，拆成几件事",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 13.sp,
+                    color = cs.onSurfaceVariant.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(cs.primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         Icons.Rounded.Add,
-                        contentDescription = "记一笔",
-                        tint = cs.onPrimary,
-                        modifier = Modifier.size(26.dp),
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(17.dp),
                     )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .tapScale(pressedScale = 0.92f) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onQuickAdd()
+                    },
+            ) {
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    tint = cs.primary,
+                    tintAlpha = 0.90f,
+                    elevation = 18.dp,
+                    glow = cs.primary,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "记一笔",
+                            tint = cs.onPrimary,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1076,6 +1129,7 @@ private fun TodosCard(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     editing: Boolean = false,
+    overlay: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
 
@@ -1083,11 +1137,13 @@ private fun TodosCard(
         modifier = modifier
             .heightIn(
                 min = if (compact) 0.dp else 96.dp,
-                max = if (compact) Dp.Unspecified else 132.dp,
+                max = if (compact || overlay) Dp.Unspecified else 132.dp,
             )
             .then(if (editing) Modifier else Modifier.pressGlow(CardShape)),
         contentPadding = 12,
-        showGlass = !editing,
+        showGlass = !editing && !overlay,
+        color = if (overlay) MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
+        else MaterialTheme.colorScheme.surface,
     ) {
         // 可用高度很小时优先显示输入行。
         if (!compact) {
@@ -1142,8 +1198,8 @@ private fun TodosCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 卡片上限 132dp：标题 + 输入行之后只剩一条待办的高度，超出内部滚动
-                        .heightIn(max = 40.dp)
+                        // 叠在日程卡上时可以长高：内部滚动只兜住极端情况
+                        .heightIn(max = if (overlay) 220.dp else 40.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     todos.forEach { todo ->

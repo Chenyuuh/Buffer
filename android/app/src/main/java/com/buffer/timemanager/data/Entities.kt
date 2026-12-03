@@ -188,3 +188,35 @@ object TagPalette {
         return colors[i]
     }
 }
+
+/**
+ * 习惯（Deepen 里「习惯养成」那一半）。
+ *
+ * 不提醒、不占日程，只回答一件事：这个习惯今天做没做。
+ * `dailyGoal` 是每天的目标次数：1 次就是打个勾，3 次就是一天要冲三格。
+ */
+@Entity(tableName = "habits")
+data class Habit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val name: String,
+    val emoji: String = "🌱",
+    val color: Long = 0xFF4FAE7E,
+    val dailyGoal: Int = 1,
+    val unit: String = "次",
+    val createdAt: Long = System.currentTimeMillis(),
+    val archived: Boolean = false
+)
+
+/**
+ * 打卡：一天一行，[count] 当天累加。
+ *
+ * 主键是 (habitId, epochDay)：同一天点第 3 次只是把 count 改成 3，不会多出一行。
+ * epochDay 用民用日序（[com.buffer.timemanager.domain.Clock]），跟缓冲池同一套算法。
+ */
+@Entity(tableName = "habit_checkins", primaryKeys = ["habitId", "epochDay"])
+data class HabitCheckIn(
+    val habitId: Long,
+    val epochDay: Long,
+    val count: Int = 1,
+    val updatedAt: Long = System.currentTimeMillis()
+)

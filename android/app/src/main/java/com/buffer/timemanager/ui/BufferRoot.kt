@@ -114,6 +114,7 @@ import com.buffer.timemanager.data.FuzzyEvent
 import com.buffer.timemanager.data.RepeatRule
 import com.buffer.timemanager.data.Todo
 import com.buffer.timemanager.domain.Clock
+import com.buffer.timemanager.domain.QuickAddParser
 import com.buffer.timemanager.domain.hhmm
 import com.buffer.timemanager.domain.isActive
 import com.buffer.timemanager.domain.overlapsDay
@@ -146,6 +147,7 @@ import com.buffer.timemanager.ui.tour.TourAnchors
 import com.buffer.timemanager.ui.tour.TourOverlay
 import com.buffer.timemanager.ui.tour.TourStep
 import com.buffer.timemanager.ui.tour.tourAnchor
+import com.buffer.timemanager.ui.screens.HabitsScreen
 import com.buffer.timemanager.ui.screens.PomodoroScreen
 import com.buffer.timemanager.ui.screens.RecordsScreen
 import kotlin.math.roundToInt
@@ -164,6 +166,7 @@ import com.buffer.timemanager.focus.FocusService
 import com.buffer.timemanager.ui.sheets.FuzzyDetailDialog
 import com.buffer.timemanager.ui.sheets.FuzzyEditorDialog
 import com.buffer.timemanager.ui.sheets.LogDialog
+import com.buffer.timemanager.ui.sheets.QuickAddOverlay
 import com.buffer.timemanager.ui.theme.Motion
 import com.buffer.timemanager.ui.theme.glassEdge
 import com.buffer.timemanager.ui.theme.glassFillBrush
@@ -175,11 +178,13 @@ import com.buffer.timemanager.ui.update.UpdateViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     TODAY("今天", Icons.Rounded.Today),
-    FOCUS("专注", Icons.Rounded.Timer),
+    FOCUS("Deepen", Icons.Rounded.Timer),
     RECORDS("记录", Icons.Rounded.List),
     STATS("统计", Icons.Rounded.Insights),
     SETTINGS("设置", Icons.Rounded.Settings),
@@ -267,6 +272,8 @@ fun BufferRoot(
         seen.toList()
     }
     val todos by repo.todos.collectAsStateWithLifecycle(initialValue = emptyList())
+    val habits by repo.habits.collectAsStateWithLifecycle(initialValue = emptyList())
+    val habitCheckIns by repo.habitCheckIns.collectAsStateWithLifecycle(initialValue = emptyList())
     // null = 数据还没读回来。故意不用 AppSettings() 占位：占位会让教程在第 1 帧
     // 读到 hasSeenOnboarding=false 而闪一下，老用户每次冷启动都会看到。
     val settings by store.settings.collectAsState(initial = null as AppSettings?)
@@ -307,6 +314,9 @@ fun BufferRoot(
     var showAddChooser by remember { mutableStateOf(false) }
     // 随手记浮动输入层：打开时把整页糊掉，键盘只顶这个浮层，不压上面的日程区
     var todoComposer by rememberSaveable { mutableStateOf(false) }
+    // Deepen 页：false = 番茄钟，true = 习惯养成
+    var deepenHabits by rememberSaveable { mutableStateOf(false) }
+    var quickAddOpen by rememberSaveable { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
     var dayDetail by remember { mutableStateOf<LocalDate?>(null) }
     var detail by remember { mutableStateOf<FuzzyEvent?>(null) }
@@ -345,10 +355,28 @@ fun BufferRoot(
                 tab = "TODAY",
             ),
             TourStep(
+                anchor = "home.quickAdd",
+                title = "说一句就够了",
+                body = "「明天九点开会，下午三点取快递」——它会把一句话拆成几件事，时间自动填好。",
+                tab = "TODAY",
+            ),
+            TourStep(
                 anchor = "tab.bar",
                 title = "四个地方",
-                body = "记录看你做过的事，专注是番茄钟，统计里有小票和周历。",
+                body = "记录看你做过的事，Deepen 是你的专注与习惯，统计里有小票和周历。",
                 tab = "TODAY",
+            ),
+            TourStep(
+                anchor = "deepen.switch",
+                title = "Deepen 有两种模式",
+                body = "右上角在「专注 / 习惯」之间切换，番茄钟和每天的打卡都在这里。",
+                tab = "FOCUS",
+            ),
+            TourStep(
+                anchor = "deepen.habit",
+                title = "习惯可以这样看",
+                body = "清单、卡片、日历、热力图四种视角，点一下今天的圈就算打过卡。",
+                tab = "FOCUS",
             ),
             TourStep(
                 anchor = "records.filter",
@@ -468,7 +496,7 @@ fun BufferRoot(
         derivedStateOf {
             showAddChooser || showCalendar || dayDetail != null || detail != null ||
                 exactForm != null || fuzzyForm != null || logForm != null ||
-                updateDialogVisible
+                updateDialogVisible || quickAddOpen
         }
     }
     // 回写到 MainActivity 的根节点；离开页面时务必复位，避免模糊残留。
@@ -712,6 +740,7 @@ fun BufferRoot(
                         // 点缓冲卡先看详情，不再直接进编辑
                         onFuzzyClick = { event -> detail = event },
                         onQuickAdd = { showAddChooser = true },
+                        onOpenQuickAdd = { quickAddOpen = true },
                         onOpenTodoComposer = { todoComposer = true },
                         onToggleTodo = { todo -> scope.launch { repo.toggleTodo(todo) } },
                         onDeleteTodo = { todo -> scope.launch { repo.deleteTodo(todo) } },
@@ -721,9 +750,22 @@ fun BufferRoot(
                         anchor = anchor,
                         startExpanded = settings?.homeExpandedByDefault == true,
                         forceExpanded = tourIndex >= 0,
+                        forceCollapsed = tourSteps.getOrNull(tourIndex)?.anchor == "home.quickAdd",
                     )
 
-                    Tab.FOCUS -> PomodoroScreen(
+                    Tab.FOCUS -> if (deepenHabits) {
+                        HabitsScreen(
+                            today = today,
+                            habits = habits,
+                            checkIns = habitCheckIns,
+                            onToggle = { habit, day, current ->
+                                scope.launch { repo.toggleHabitCheck(habit, day.toEpochDay(), current) }
+                            },
+                            onSaveHabit = { habit -> scope.launch { repo.saveHabit(habit) } },
+                            onDeleteHabit = { habit -> scope.launch { repo.deleteHabit(habit) } },
+                            onOpenFocus = { deepenHabits = false },
+                        )
+                    } else PomodoroScreen(
                         today = today,
                         plan = pomodoroPlan,
                         timer = pomodoroTimer,
@@ -764,6 +806,7 @@ fun BufferRoot(
                         },
                         onMinutesChange = { minutes -> pomodoroVm.onMinutesChange(minutes) },
                         focusLabel = pomodoroTimer.focusLabel,
+                        onOpenHabits = { deepenHabits = true },
                     )
 
                     Tab.RECORDS -> RecordsScreen(
@@ -879,15 +922,60 @@ fun BufferRoot(
             onDelete = { todo -> scope.launch { repo.deleteTodo(todo) } },
         )
 
+        QuickAddOverlay(
+            visible = quickAddOpen,
+            today = today,
+            onDismiss = { quickAddOpen = false },
+            onCreate = { drafts ->
+                scope.launch {
+                    drafts.forEach { draft ->
+                        val zone = ZoneId.systemDefault()
+                        if (draft.isExact) {
+                            val startMinute = draft.startMinute ?: 9 * 60
+                            val endMinute = draft.endMinute ?: (startMinute + 60)
+                            val start = LocalDateTime.of(
+                                draft.date,
+                                LocalTime.of(startMinute / 60, startMinute % 60),
+                            )
+                            val end = LocalDateTime.of(
+                                draft.date,
+                                LocalTime.of((endMinute / 60) % 24, endMinute % 60),
+                            )
+                            repo.saveExact(
+                                ExactEvent(
+                                    title = draft.title,
+                                    startAt = start.atZone(zone).toInstant().toEpochMilli(),
+                                    endAt = end.atZone(zone).toInstant().toEpochMilli(),
+                                ),
+                            )
+                        } else {
+                            repo.saveFuzzy(
+                                FuzzyEvent(
+                                    title = draft.title,
+                                    earliestEpochDay = draft.date.toEpochDay(),
+                                    latestEpochDay = draft.date.plusDays(2).toEpochDay(),
+                                ),
+                            )
+                        }
+                    }
+                }
+                quickAddOpen = false
+            },
+        )
+
         // 引导：切到目标页，等界面停稳再亮高亮（否则会先闪一帧没有挖洞的暗屏）
         LaunchedEffect(tourIndex, stepTabOf(tourSteps, tourIndex)) {
             val step = tourSteps.getOrNull(tourIndex) ?: return@LaunchedEffect
             val targetTab = step.tab?.let { name -> Tab.entries.indexOfFirst { it.name == name } } ?: -1
+            when (step.anchor) {
+                "deepen.habit" -> deepenHabits = true
+                "deepen.switch" -> deepenHabits = false
+            }
             if (targetTab >= 0 && targetTab != tabIndex) {
                 tabIndex = targetTab
-                kotlinx.coroutines.delay(280)
+                kotlinx.coroutines.delay(420)
             } else {
-                kotlinx.coroutines.delay(120)
+                kotlinx.coroutines.delay(180)
             }
             tourReady = true
         }
