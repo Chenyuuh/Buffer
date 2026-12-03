@@ -22,6 +22,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
@@ -126,6 +127,21 @@ import com.buffer.timemanager.ui.components.InsetRow
 import com.buffer.timemanager.ui.components.glassHighlight
 import com.buffer.timemanager.ui.components.softShadow
 import com.buffer.timemanager.ui.components.tapScale
+import com.buffer.timemanager.ui.components.CountBadge
+import com.buffer.timemanager.ui.components.BufferTextField
+import com.buffer.timemanager.ui.components.BufferCard
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.activity.compose.BackHandler
 import com.buffer.timemanager.ui.onboarding.OnboardingOverlay
 import com.buffer.timemanager.ui.screens.PomodoroScreen
 import com.buffer.timemanager.ui.screens.RecordsScreen
@@ -286,6 +302,8 @@ fun BufferRoot(
 
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showAddChooser by remember { mutableStateOf(false) }
+    // 随手记浮动输入层：打开时把整页糊掉，键盘只顶这个浮层，不压上面的日程区
+    var todoComposer by rememberSaveable { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
     var dayDetail by remember { mutableStateOf<LocalDate?>(null) }
     var detail by remember { mutableStateOf<FuzzyEvent?>(null) }
@@ -482,9 +500,10 @@ fun BufferRoot(
             )
             // 底栏退场只改变绘制。正文底部取底栏占位与当前键盘高度的较大值。
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                Spacer(
-                    Modifier.windowInsetsBottomHeight(WindowInsets.ime.add(WindowInsets(bottom = 12.dp))),
-                )
+                if (!todoComposer) {
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
+                }
+                Spacer(Modifier.height(12.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -605,7 +624,8 @@ fun BufferRoot(
                 .consumeWindowInsets(inner)
                 // 弹层打开时把整页内容糊掉（API 31+ 生效，低版本退化为只压暗）。
                 // 专注层是全屏不透明 Dialog，不再需要这里再糊一次。
-                .glassBlurBehind(overlayOpen, radiusDp = 10f),
+                .glassBlurBehind(overlayOpen, radiusDp = 10f)
+                .glassBlurBehind(todoComposer, radiusDp = 16f),
         ) {
             // BISECT：切 tab 不加过渡动画，任何时刻只有一个页面在 composition 里。
             // 若这样就不崩了，说明 AnimatedContent 的“两屏同场”才是本因，
@@ -638,7 +658,7 @@ fun BufferRoot(
                         // 点缓冲卡先看详情，不再直接进编辑
                         onFuzzyClick = { event -> detail = event },
                         onQuickAdd = { showAddChooser = true },
-                        onAddTodo = { text -> scope.launch { repo.addTodo(text) } },
+                        onOpenTodoComposer = { todoComposer = true },
                         onToggleTodo = { todo -> scope.launch { repo.toggleTodo(todo) } },
                         onDeleteTodo = { todo -> scope.launch { repo.deleteTodo(todo) } },
                         onOpenDayLog = { event ->
@@ -727,6 +747,9 @@ fun BufferRoot(
                         fuzzies = fuzzies,
                         exacts = exacts,
                         tags = tags,
+                        onSaveNote = { log, note ->
+                            scope.launch { repo.updateLog(log.copy(note = note)) }
+                        },
                     )
 
                     Tab.SETTINGS -> {
@@ -779,6 +802,15 @@ fun BufferRoot(
              */
         }
     }
+
+        TodoComposerOverlay(
+            visible = todoComposer,
+            todos = todos,
+            onDismiss = { todoComposer = false },
+            onAdd = { text -> scope.launch { repo.addTodo(text) } },
+            onToggle = { todo -> scope.launch { repo.toggleTodo(todo) } },
+            onDelete = { todo -> scope.launch { repo.deleteTodo(todo) } },
+        )
 
         // 新手教程：盖在整个窗口上（含底栏与 FAB）。跳过与「开始使用」都走 onDone。
         OnboardingOverlay(visible = onboarding) {
@@ -1319,5 +1351,213 @@ private fun TabEntrance(tabIndex: Int, content: @Composable () -> Unit) {
             },
     ) {
         content()
+    }
+}
+
+
+/**
+ * 随手记浮层：贴底、跟着键盘走，背景整页虚化。
+ *
+ * 以前输入框长在待办卡里，键盘一弹就把上面的日程区压扁；
+ * 现在输入挪到浮层，日程区一动不动，只负责被糊掉。
+ */
+@Composable
+private fun TodoComposerOverlay(
+    visible: Boolean,
+    todos: List<Todo>,
+    onDismiss: () -> Unit,
+    onAdd: (String) -> Unit,
+    onToggle: (Todo) -> Unit,
+    onDelete: (Todo) -> Unit,
+) {
+    if (!visible) return
+    val focus = remember { FocusRequester() }
+    var draft by remember { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun close() {
+        keyboard?.hide()
+        onDismiss()
+    }
+
+    BackHandler(enabled = visible) { close() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.16f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { close() },
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom))
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 10.dp),
+        ) {
+            BufferCard(contentPadding = 14) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "随手记",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    CountBadge(
+                        count = todos.count { !it.done },
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { close() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "×",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BufferTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = "随手记一句",
+                        modifier = Modifier.weight(1f),
+                        focusRequester = focus,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (draft.isBlank()) {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
+                            .clickable(enabled = draft.isNotBlank()) {
+                                val text = draft.trim()
+                                if (text.isNotEmpty()) {
+                                    onAdd(text)
+                                    draft = ""
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "添加待办",
+                            tint = if (draft.isBlank()) {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            } else {
+                                MaterialTheme.colorScheme.onPrimary
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                if (todos.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        todos.forEach { todo ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 36.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clickable { onToggle(todo) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (todo.done) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    Color.Transparent
+                                                }
+                                            )
+                                            .border(
+                                                1.5.dp,
+                                                if (todo.done) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                                },
+                                                CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (todo.done) {
+                                            Icon(
+                                                Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(12.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = todo.content,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (todo.done) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    textDecoration = if (todo.done) TextDecoration.LineThrough else null,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onDelete(todo) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "×",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

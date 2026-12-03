@@ -120,7 +120,9 @@ class BufferRepository(
                     content = current.title,
                     durationMinutes = current.durationMinutes.toInt(),
                     tagId = current.tagId,
-                    occurredAt = System.currentTimeMillis(),
+                    // 记在日程原本的开始时间上：几点的事就落在几点。
+                    // 4.0.7 及以前写的是「点完成的时间」，晚一点儿点完成周历就整个错位。
+                    occurredAt = current.startAt,
                     exactEventId = current.id
                 )
             )

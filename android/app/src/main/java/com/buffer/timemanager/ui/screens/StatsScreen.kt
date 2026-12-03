@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.buffer.timemanager.data.ActivityLog
 import com.buffer.timemanager.data.ExactEvent
 import com.buffer.timemanager.data.FuzzyEvent
@@ -83,6 +84,7 @@ fun StatsScreen(
     fuzzies: List<FuzzyEvent>,
     exacts: List<ExactEvent>,
     tags: List<Tag>,
+    onSaveNote: (ActivityLog, String) -> Unit,
 ) {
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
     val ctx = LocalContext.current
@@ -94,32 +96,22 @@ fun StatsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Spacer(Modifier.height(12.dp))
+        // 标题与切换按钮的行高、按钮宽度都固定死：三页之间只换内容，
+        // 头部一动不动（以前副标题只在两页出现，切换时整行会往下跳 2dp）。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(50.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = mode.label,
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val subtitle = when (mode) {
-                    StatsMode.OVERVIEW -> null
-                    StatsMode.RECEIPT -> "今天 · ${today.monthValue}月${today.dayOfMonth}日"
-                    StatsMode.WEEK -> weekRange(today)
-                }
-                if (subtitle != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            Text(
+                text = mode.label,
+                style = MaterialTheme.typography.displaySmall.copy(lineHeight = 42.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
             ModeSwitchButton(
                 next = modes[(modeIndex + 1) % modes.size],
                 onClick = {
@@ -127,12 +119,19 @@ fun StatsScreen(
                 },
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         Box(modifier = Modifier.weight(1f)) {
             when (mode) {
                 StatsMode.OVERVIEW -> OverviewContent(today, logs, fuzzies, exacts, tags)
                 StatsMode.RECEIPT -> LifeReceiptPage(today)
-                StatsMode.WEEK -> WeekTimelinePage(today = today, logs = logs, tags = tags)
+                StatsMode.WEEK -> WeekTimelinePage(
+                    today = today,
+                    logs = logs,
+                    tags = tags,
+                    exacts = exacts,
+                    fuzzies = fuzzies,
+                    onSaveNote = onSaveNote,
+                )
             }
         }
     }
@@ -144,6 +143,8 @@ private fun ModeSwitchButton(next: StatsMode, onClick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier
+            .width(104.dp)
+            .height(34.dp)
             .clip(CircleShape)
             .background(
                 androidx.compose.ui.graphics.Color.White.copy(alpha = if (dark) 0.10f else 0.34f),
@@ -156,8 +157,8 @@ private fun ModeSwitchButton(next: StatsMode, onClick: () -> Unit) {
             .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
-            }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            },
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -166,11 +167,12 @@ private fun ModeSwitchButton(next: StatsMode, onClick: () -> Unit) {
             modifier = Modifier.size(14.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
             text = next.label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
         )
     }
 }
@@ -327,12 +329,6 @@ private fun OverviewContent(
 
         Spacer(Modifier.height(96.dp))
     }
-}
-
-private fun weekRange(today: LocalDate): String {
-    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-    val sunday = monday.plusDays(6)
-    return "${monday.monthValue}/${monday.dayOfMonth} – ${sunday.monthValue}/${sunday.dayOfMonth}"
 }
 
 @Composable

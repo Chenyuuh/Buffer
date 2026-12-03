@@ -168,11 +168,15 @@ object UsageInsights {
                 val label = info?.let {
                     runCatching { pm.getApplicationLabel(it).toString() }.getOrDefault(pkg)
                 } ?: pkg
-                val icon = info?.let {
-                    runCatching {
-                        pm.getApplicationIcon(it).toBitmap(ICON_PX, ICON_PX).asImageBitmap()
-                    }.getOrNull()
-                }
+                val icon = runCatching {
+                    val drawable = if (info != null) {
+                        pm.getApplicationIcon(info)
+                    } else {
+                        // 包可见性被系统收紧时 info 为 null，仍按包名再要一次图标
+                        pm.getApplicationIcon(pkg)
+                    }
+                    drawable.toBitmap(ICON_PX, ICON_PX).asImageBitmap()
+                }.getOrNull()
                 AppUsage(
                     packageName = pkg,
                     label = label,

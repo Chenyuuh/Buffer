@@ -71,8 +71,20 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/**
+ * v3 → v4：活动记录新增「备注」（v4.0.8）。
+ *
+ * 只加一列、带默认空串——老记录全是空备注，行为与升级前一致。
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE activity_logs ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 /** 唯一的迁移清单。★ 只应存在这一份，[BufferDatabase] 通过它注册。 */
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
+    MIGRATION_3_4,
 )

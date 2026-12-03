@@ -19,6 +19,14 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!--
+      生活小票要显示「应用名 + 图标」，而不是包名。
+      target 35 默认看不到别的包，getApplicationInfo 会抛 NameNotFoundException，
+      结果就是满屏 com.xxx。这条只用于读取使用情况里那些包的展示信息，不联网、不上传。
+    -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <!-- 精确日程要准点提醒。Android 12+ 用户可在系统设置里关掉，代码里已做降级。 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

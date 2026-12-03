@@ -98,7 +98,9 @@ data class ActivityLog(
     val tagId: Long? = null,
     val occurredAt: Long = System.currentTimeMillis(),
     val exactEventId: Long? = null,
-    val fuzzyEventId: Long? = null
+    val fuzzyEventId: Long? = null,
+    /** 事后补的一句话备注，只在这条记录自己身上，不影响日程或缓冲事项。 */
+    val note: String = ""
 )
 
 @Entity(tableName = "todos")

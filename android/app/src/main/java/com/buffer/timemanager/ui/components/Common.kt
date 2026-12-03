@@ -60,6 +60,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -778,6 +780,7 @@ fun BufferTextField(
     // 数字输入框（自定义时长）要靠右对齐：默认 Start 会让 76dp 的窄框里的数字左右跳
     textAlign: TextAlign = TextAlign.Start,
     onFocusChanged: ((Boolean) -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     val dark = LocalIsDarkTheme.current
     val fill = when {
@@ -848,7 +851,11 @@ fun BufferTextField(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
+                    ),
                 textStyle = fieldTextStyle,
                 singleLine = singleLine,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

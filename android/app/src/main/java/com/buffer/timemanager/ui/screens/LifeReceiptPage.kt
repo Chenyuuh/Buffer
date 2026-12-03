@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -239,7 +240,10 @@ private fun ReceiptCard(today: LocalDate, usage: DayUsage, onRefresh: () -> Unit
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
+        // 「最前面的图」：一条按占用比例拼接的色带，比任何饼图都更快看懂
+        UsageStrip(usage)
+        Spacer(Modifier.height(12.dp))
         ReceiptRow("亮屏", "${usage.screenOnCount} 次")
         ReceiptRow("用过", "${usage.appCount} 个应用")
         ReceiptRow("最长一段", "${usage.longestSessionMinutes} 分钟")
@@ -319,6 +323,37 @@ private fun ReceiptHead(today: LocalDate, onRefresh: (() -> Unit)?) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 )
             }
+        }
+    }
+}
+
+/**
+ * 使用占比条：前几个应用按分钟数拼成一条，颜色只用主题里的三档，不抢 App 图标。
+ */
+@Composable
+private fun UsageStrip(usage: DayUsage) {
+    val total = usage.totalMinutes.coerceAtLeast(1)
+    val colors = listOf(
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.62f),
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(12.dp)
+            .clip(RoundedCornerShape(6.dp)),
+    ) {
+        usage.apps.take(5).forEachIndexed { index, app ->
+            val share = app.minutes.toFloat() / total.toFloat()
+            Box(
+                modifier = Modifier
+                    .weight(share.coerceIn(0.02f, 1f))
+                    .fillMaxHeight()
+                    .background(colors[index % colors.size]),
+            )
         }
     }
 }

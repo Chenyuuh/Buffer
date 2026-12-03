@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -78,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,6 +87,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -172,7 +175,7 @@ fun TodayScreen(
     onExactLongPress: (ExactEvent) -> Unit = {},
     onFuzzyClick: (FuzzyEvent) -> Unit,
     onQuickAdd: () -> Unit,
-    onAddTodo: (String) -> Unit,
+    onOpenTodoComposer: () -> Unit,
     onToggleTodo: (Todo) -> Unit,
     onDeleteTodo: (Todo) -> Unit,
     onOpenDayLog: (ExactEvent) -> Unit,
@@ -453,7 +456,7 @@ fun TodayScreen(
                     TodosCard(
                         todos = todos,
                         openCount = openTodos.size,
-                        onAddTodo = onAddTodo,
+                        onOpenTodoComposer = onOpenTodoComposer,
                         onToggleTodo = onToggleTodo,
                         onDeleteTodo = onDeleteTodo,
                         compact = compactNote,
@@ -549,27 +552,27 @@ private fun HeroToday(
             // 任意处轻点收进工作态；子级的 clickable（日历、完成圆）会先消费
             .clickable(interactionSource = tapSource, indication = null, onClick = onCollapse),
     ) {
-        // ---------------- 顶部：问候 → Buffer → 留点从容 → 日期 ----------------
+        // ---------------- 顶部：问候 → Buffer（自若垫底）→ 日期 ----------------
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
         ) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = greeting(LocalTime.now().hour),
-                    fontSize = 18.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.3.sp,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.62f),
+                    letterSpacing = 0.2.sp,
+                    color = cs.onSurfaceVariant.copy(alpha = 0.66f),
                 )
                 Spacer(Modifier.weight(1f))
                 CalendarOrb(onClick = onOpenCalendar)
             }
-            Spacer(Modifier.height(6.dp))
-            Column(
+            Spacer(Modifier.height(2.dp))
+            Box(
                 modifier = Modifier.combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -577,8 +580,25 @@ private fun HeroToday(
                     onLongClick = onDiagnostics,
                 ),
             ) {
+                var bufferWidth by remember { mutableIntStateOf(0) }
+                val density = LocalDensity.current
+                // 「自若」垫在 Buffer 下层偏右，从 er 那个位置开始露出一半，
+                // 像印章压在半透明纸下面——不抢标题，但让这一屏有个自己的记号。
+                Text(
+                    text = "自若",
+                    modifier = Modifier
+                        .offset(
+                            x = with(density) { (bufferWidth * 0.54f).toDp() },
+                            y = 32.dp,
+                        ),
+                    fontSize = 46.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 9.sp,
+                    color = cs.onSurface.copy(alpha = 0.20f),
+                )
                 Text(
                     text = "Buffer",
+                    modifier = Modifier.onSizeChanged { bufferWidth = it.width },
                     fontSize = if (narrowTitle) 56.sp else 64.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-2.5).sp,
@@ -587,31 +607,24 @@ private fun HeroToday(
                     maxLines = 1,
                     softWrap = false,
                 )
-                Spacer(Modifier.height(6.dp))
-                // 四字比两字宽：独占一行，不和 Buffer 挤
-                Text(
-                    text = "留点从容",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 1.5.sp,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.52f),
-                )
             }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+            Spacer(Modifier.height(8.dp))
+            Row {
                 Text(
                     text = today.monthDay(),
-                    fontSize = 17.sp,
+                    modifier = Modifier.alignByBaseline(),
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.3).sp,
                     color = cs.onSurface,
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = today.weekday(),
-                    fontSize = 13.sp,
-                    letterSpacing = 0.2.sp,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(bottom = 2.dp),
+                    modifier = Modifier.alignByBaseline(),
+                    fontSize = 15.sp,
+                    letterSpacing = 0.4.sp,
+                    color = cs.onSurfaceVariant.copy(alpha = 0.58f),
                 )
             }
         }
@@ -1038,14 +1051,13 @@ private fun ExactCard(
 private fun TodosCard(
     todos: List<Todo>,
     openCount: Int,
-    onAddTodo: (String) -> Unit,
+    onOpenTodoComposer: () -> Unit,
     onToggleTodo: (Todo) -> Unit,
     onDeleteTodo: (Todo) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     editing: Boolean = false,
 ) {
-    var draft by rememberSaveable { mutableStateOf("") }
     val haptics = LocalHapticFeedback.current
 
     BufferCard(
@@ -1077,47 +1089,29 @@ private fun TodosCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 46.dp),
+                .heightIn(min = 46.dp)
+                .clip(RoundedCornerShape(23.dp))
+                .clickable(onClick = onOpenTodoComposer)
+                .padding(start = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BufferTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = "随手记一句",
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 46.dp)
-                    .wrapContentHeight(Alignment.CenterVertically),
+            Text(
+                text = "随手记一句",
+                modifier = Modifier.weight(1f),
+                fontSize = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             )
-            Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (draft.isBlank()) {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
-                    )
-                    .tapScale(enabled = draft.isNotBlank()) {
-                        val text = draft.trim()
-                        if (text.isNotEmpty()) {
-                            onAddTodo(text)
-                            draft = ""
-                        }
-                    },
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Rounded.Add,
-                    contentDescription = "添加待办",
-                    tint = if (draft.isBlank()) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    } else {
-                        MaterialTheme.colorScheme.onPrimary
-                    },
+                    contentDescription = "随手记",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.size(20.dp),
                 )
             }

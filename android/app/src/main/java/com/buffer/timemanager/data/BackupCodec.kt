@@ -125,6 +125,8 @@ object BackupCodec {
         put("occurredAt", occurredAt)
         put("exactEventId", exactEventId ?: JSONObject.NULL)
         put("fuzzyEventId", fuzzyEventId ?: JSONObject.NULL)
+        // 4.0.8 起有备注；空串时也照写，老版本读到未知键会忽略
+        put("note", note)
     }
 
     private fun PomodoroSession.toJson() = JSONObject().apply {
@@ -192,7 +194,8 @@ object BackupCodec {
         tagId = o.optNullableLong("tagId"),
         occurredAt = o.optLong("occurredAt", System.currentTimeMillis()),
         exactEventId = o.optNullableLong("exactEventId"),
-        fuzzyEventId = o.optNullableLong("fuzzyEventId")
+        fuzzyEventId = o.optNullableLong("fuzzyEventId"),
+        note = o.optString("note", "")
     )
 
     private fun pomodoroFrom(o: JSONObject) = PomodoroSession(
