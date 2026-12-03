@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buffer.timemanager.domain.QuickAddParser
 import com.buffer.timemanager.ui.components.BufferTextField
+import com.buffer.timemanager.ui.components.LiquidActionButton
+import com.buffer.timemanager.ui.components.LiquidActionRow
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -169,13 +171,21 @@ fun QuickAddOverlay(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                DialogPrimaryButton(
-                    text = if (drafts.isEmpty()) "等待输入" else "创建 ${drafts.size} 件事",
-                    enabled = drafts.isNotEmpty(),
-                ) {
-                    onCreate(drafts)
+                // 主次按钮同排等宽：不再让「取消」缩成只包住两个字的胶囊
+                LiquidActionRow {
+                    LiquidActionButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LiquidActionButton(
+                        text = if (drafts.isEmpty()) "等待输入" else "创建 ${drafts.size} 件事",
+                        enabled = drafts.isNotEmpty(),
+                        filled = true,
+                        onClick = { onCreate(drafts) },
+                        modifier = Modifier.weight(1.5f),
+                    )
                 }
-                DialogTextButton(text = "取消", onClick = onDismiss)
             }
         }
     }

@@ -40,6 +40,8 @@ import com.buffer.timemanager.domain.toLocalDateTime
 import com.buffer.timemanager.domain.weekday
 import com.buffer.timemanager.ui.components.BufferTextField
 import com.buffer.timemanager.ui.components.ChipRow
+import com.buffer.timemanager.ui.components.LiquidActionButton
+import com.buffer.timemanager.ui.components.LiquidActionRow
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.components.ReminderSelector
 import com.buffer.timemanager.ui.components.TagSelector
@@ -121,38 +123,35 @@ fun ExactEditorDialog(
                     }
                 },
             )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (onDelete != null) {
-                        DialogTextButton(
-                            text = "删除",
-                            color = MaterialTheme.colorScheme.error,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onDelete()
-                            },
-                        )
-                    }
-                    if (onComplete != null && base?.done == false) {
-                        DialogTextButton(
-                            text = "标记完成",
-                            color = MaterialTheme.colorScheme.primary,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onComplete(tagId)
-                            },
-                        )
-                    }
+            Spacer(Modifier.height(10.dp))
+            // 次级操作排成等宽一行：删除 / 完成 / 取消，不再各自缩成小胶囊
+            LiquidActionRow {
+                if (onDelete != null) {
+                    LiquidActionButton(
+                        text = "删除",
+                        destructive = true,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDelete()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                DialogTextButton(
+                if (onComplete != null && base?.done == false) {
+                    LiquidActionButton(
+                        text = "标记完成",
+                        filled = true,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onComplete(tagId)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                LiquidActionButton(
                     text = "取消",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
                 )
             }
         },

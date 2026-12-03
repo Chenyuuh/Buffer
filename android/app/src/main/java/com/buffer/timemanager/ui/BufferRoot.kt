@@ -10,6 +10,7 @@ import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -170,6 +171,7 @@ import com.buffer.timemanager.ui.sheets.FuzzyEditorDialog
 import com.buffer.timemanager.ui.sheets.LogDialog
 import com.buffer.timemanager.ui.sheets.QuickAddOverlay
 import com.buffer.timemanager.ui.theme.Motion
+import com.buffer.timemanager.ui.theme.Stillness
 import com.buffer.timemanager.ui.theme.glassEdge
 import com.buffer.timemanager.ui.theme.glassFillBrush
 import com.buffer.timemanager.ui.theme.glassBlurBehind
@@ -318,6 +320,20 @@ fun BufferRoot(
     var todoComposer by rememberSaveable { mutableStateOf(false) }
     // Deepen 页：false = 番茄钟，true = 习惯养成
     var deepenHabits by rememberSaveable { mutableStateOf(false) }
+    // 两个页面之间不做硬切：先轻轻收暗，再换内容，用弹簧把它托回来
+    val deepenFade = remember { Animatable(1f) }
+    val deepenPop = remember { Animatable(1f) }
+
+    fun goDeepen(toHabits: Boolean) {
+        if (toHabits == deepenHabits) return
+        scope.launch {
+            deepenFade.animateTo(0f, tween(110))
+            deepenPop.snapTo(0.965f)
+            deepenHabits = toHabits
+            launch { deepenPop.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 380f)) }
+            deepenFade.animateTo(1f, tween(200))
+        }
+    }
     var quickAddOpen by rememberSaveable { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
     var dayDetail by remember { mutableStateOf<LocalDate?>(null) }
@@ -501,8 +517,13 @@ fun BufferRoot(
                 updateDialogVisible || quickAddOpen
         }
     }
+    // 页面里自己开的弹窗（设置里的隐私说明、习惯编辑等）通过 DialogShell 占住 Stillness；
+    // 它们同样要把整页糊掉、把背景时钟停掉。
+    val contentBlur = overlayOpen || Stillness.active
     // 回写到 MainActivity 的根节点；离开页面时务必复位，避免模糊残留。
-    LaunchedEffect(overlayOpen) { overlayFlag?.value = overlayOpen }
+    LaunchedEffect(contentBlur) { overlayFlag?.value = contentBlur }
+    // BufferRoot 自己托管的弹层（编辑日程、日历、随手记…）也要把底下的时钟与动画停住。
+    LaunchedEffect(overlayOpen) { Stillness.setBusy(overlayOpen) }
     DisposableEffect(overlayFlag) { onDispose { overlayFlag?.value = false } }
 
     val rise = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -708,8 +729,7 @@ fun BufferRoot(
                 .consumeWindowInsets(inner)
                 // 弹层打开时把整页内容糊掉（API 31+ 生效，低版本退化为只压暗）。
                 // 专注层是全屏不透明 Dialog，不再需要这里再糊一次。
-                .glassBlurBehind(overlayOpen, radiusDp = 10f)
-                .glassBlurBehind(todoComposer, radiusDp = 16f),
+                .glassBlurBehind(contentBlur, radiusDp = 20f),
         ) {
             // BISECT：切 tab 不加过渡动画，任何时刻只有一个页面在 composition 里。
             // 若这样就不崩了，说明 AnimatedContent 的“两屏同场”才是本因，
@@ -755,7 +775,16 @@ fun BufferRoot(
                         forceCollapsed = tourSteps.getOrNull(tourIndex)?.anchor == "home.quickAdd",
                     )
 
-                    Tab.FOCUS -> if (deepenHabits) {
+                    Tab.FOCUS -> Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = deepenFade.value
+                                scaleX = deepenPop.value
+                                scaleY = deepenPop.value
+                            },
+                    ) {
+                    if (deepenHabits) {
                         HabitsScreen(
                             today = today,
                             habits = habits,
@@ -765,7 +794,7 @@ fun BufferRoot(
                             },
                             onSaveHabit = { habit -> scope.launch { repo.saveHabit(habit) } },
                             onDeleteHabit = { habit -> scope.launch { repo.deleteHabit(habit) } },
-                            onOpenFocus = { deepenHabits = false },
+                            onOpenFocus = { goDeepen(false) },
                         )
                     } else PomodoroScreen(
                         today = today,
@@ -808,8 +837,9 @@ fun BufferRoot(
                         },
                         onMinutesChange = { minutes -> pomodoroVm.onMinutesChange(minutes) },
                         focusLabel = pomodoroTimer.focusLabel,
-                        onOpenHabits = { deepenHabits = true },
+                        onOpenHabits = { goDeepen(true) },
                     )
+                    }
 
                     Tab.RECORDS -> RecordsScreen(
                         today = today,

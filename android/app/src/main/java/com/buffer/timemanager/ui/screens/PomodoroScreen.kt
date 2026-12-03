@@ -210,37 +210,38 @@ fun PomodoroScreen(
 
         Spacer(Modifier.height(Spacing.l))
 
-        // ---------------- 控制：三种层级只用这一套语言 ----------------
+        // ---------------- 控制：主按钮整行，次按钮等宽一排 ----------------
+        val mainText = when {
+            timer.running -> "暂停"
+            timer.paused -> "继续"
+            else -> "开始专注"
+        }
+        PrimaryPillButton(
+            text = mainText,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                when {
+                    timer.running -> onPause()
+                    timer.paused -> onResume()
+                    else -> onStart(timer.totalSeconds / 60)
+                }
+            },
+        )
+        Spacer(Modifier.height(Spacing.m))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val mainText = when {
-                timer.running -> "暂停"
-                timer.paused -> "继续"
-                else -> "开始专注"
-            }
-            PrimaryPillButton(
-                text = mainText,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    when {
-                        timer.running -> onPause()
-                        timer.paused -> onResume()
-                        else -> onStart(timer.totalSeconds / 60)
-                    }
-                },
-            )
             SecondaryPillButton(
                 text = "结束",
-                modifier = Modifier.width(120.dp),
+                modifier = Modifier.weight(1f),
                 enabled = timer.started,
                 onClick = onStop,
             )
-            DialogTextButton(
+            SecondaryPillButton(
                 text = "重置",
-                color = colorScheme.error.copy(alpha = 0.9f),
+                modifier = Modifier.weight(1f),
                 onClick = { showResetConfirm = true },
             )
         }

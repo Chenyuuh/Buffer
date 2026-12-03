@@ -68,11 +68,6 @@ fun DeepenHeader(
                     .background(
                         MaterialTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.12f else 0.06f),
                     )
-                    .border(
-                        width = 0.6.dp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                        shape = CircleShape,
-                    )
                     .padding(3.dp)
                     .tourAnchor("deepen.switch"),
             ) {
@@ -103,8 +98,7 @@ fun DeepenHeader(
                             scaleY = 1f - stretch.value * 0.24f
                         }
                         .clip(RoundedCornerShape(50))
-                        .background(accent.copy(alpha = 0.18f))
-                        .border(0.8.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(50)),
+                        .background(accent.copy(alpha = 0.24f)),
                 )
                 Row(modifier = Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                     SegChip("专注", focus, Modifier.width(cell), accent, onToggle)

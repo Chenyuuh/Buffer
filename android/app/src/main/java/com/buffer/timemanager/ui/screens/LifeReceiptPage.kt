@@ -52,6 +52,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.buffer.timemanager.domain.durationTextOf
 import com.buffer.timemanager.ui.components.BufferCard
 import com.buffer.timemanager.ui.components.EmptyMark
+import com.buffer.timemanager.ui.components.LiquidActionButton
+import com.buffer.timemanager.ui.components.LiquidActionRow
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.sheets.BufferDialog
 import com.buffer.timemanager.ui.sheets.DialogPrimaryButton
@@ -590,15 +592,25 @@ private fun AppHideDialog(
         title = app.label,
         subtitle = "这条使用记录要怎么处理？",
         actions = {
-            DialogSecondaryButton(text = "只藏今天", onClick = onHideToday)
-            Spacer(Modifier.height(8.dp))
-            DialogPrimaryButton(text = "永久不显示", onClick = onHideForever)
-            Spacer(Modifier.height(2.dp))
-            DialogTextButton(
-                text = "取消",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = onDismiss,
+            LiquidActionButton(
+                text = "永久不显示",
+                filled = true,
+                onClick = onHideForever,
+                modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(10.dp))
+            LiquidActionRow {
+                LiquidActionButton(
+                    text = "只藏今天",
+                    onClick = onHideToday,
+                    modifier = Modifier.weight(1f),
+                )
+                LiquidActionButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         },
     ) {
         Text(
@@ -653,10 +665,10 @@ private fun HiddenAppsDialog(
         title = "已隐藏的应用",
         subtitle = "恢复之后下一次刷新就会重新出现",
         actions = {
-            DialogTextButton(
+            LiquidActionButton(
                 text = "关闭",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
             )
         },
     ) {

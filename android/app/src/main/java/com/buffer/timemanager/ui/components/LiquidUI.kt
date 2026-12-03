@@ -11,7 +11,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -76,6 +78,8 @@ fun LiquidTextButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    /** true＝整颗都用强调色填满（像首页绿加号）；false＝只铺一层很淡的色雾。 */
+    filled: Boolean = false,
     height: Dp = 36.dp,
     fontSize: TextUnit = 13.5.sp,
     horizontalPadding: Dp = 14.dp,
@@ -90,41 +94,41 @@ fun LiquidTextButton(
         destructive -> MaterialTheme.colorScheme.error
         else -> accent
     }
-    val fillAlpha by animateColorAsState(
-        targetValue = tint.copy(alpha = if (pressed) 0.26f else if (dark) 0.16f else 0.13f),
+    // 填充方式参考首页那颗绿加号：整颗都是颜色，靠「里面的光」而不是「外面一圈线」立起来。
+    // 以前那圈 0.8dp 的灰/accent 描边在 28–32dp 的小按钮上会显得像贴纸，已去掉。
+    val wash by animateColorAsState(
+        targetValue = when {
+            !enabled -> tint.copy(alpha = 0.06f)
+            filled -> tint.copy(alpha = if (pressed) 0.98f else 0.92f)
+            pressed -> tint.copy(alpha = if (dark) 0.28f else 0.22f)
+            else -> tint.copy(alpha = if (dark) 0.18f else 0.13f)
+        },
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 520f),
-        label = "liquidButtonFill",
+        label = "liquidButtonWash",
     )
     val shape = CircleShape
+    val label = if (filled) MaterialTheme.colorScheme.onPrimary else tint
 
     Row(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = height)
             .liquidPress(interaction)
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (dark) 0.10f else 0.34f),
-                        Color.Transparent,
-                    ),
-                ),
-            )
-            .background(fillAlpha)
+            .background(wash)
             .drawBehind {
-                // 顶部一道很窄的高光，让它像有厚度的软胶囊，而不是纯色标签
+                // 顶部内高光：一条从白到透明的窄弧，模拟玻璃边缘被光扫到，
+                // 不画整圈描边，所以小按钮上也不会出现一条突兀的线。
                 drawRect(
                     brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = if (dark) 0.12f else 0.42f), Color.Transparent),
-                        endY = size.height * 0.55f,
+                        listOf(
+                            if (filled) Color.White.copy(alpha = 0.34f)
+                            else Color.White.copy(alpha = if (dark) 0.10f else 0.30f),
+                            Color.Transparent,
+                        ),
+                        endY = size.height * 0.62f,
                     ),
                 )
             }
-            .border(
-                width = 0.8.dp,
-                color = tint.copy(alpha = if (enabled) 0.34f else 0.18f),
-                shape = shape,
-            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -138,17 +142,60 @@ fun LiquidTextButton(
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+            Icon(icon, contentDescription = null, tint = label, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
         }
         Text(
             text = text,
-            color = tint,
+            color = label,
             fontSize = fontSize,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
     }
+}
+
+/**
+ * 一排等宽动作按钮（1×2、1×3 都用它排）：同组同高、不随字数缩。
+ * 用法：[LiquidActionRow] 里每个 [LiquidActionButton] 传 `Modifier.weight(1f)`。
+ */
+@Composable
+fun LiquidActionRow(
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** 动作区里「占满一格」的按钮；本身不设宽度，由外层 weight 决定。 */
+@Composable
+fun LiquidActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    filled: Boolean = false,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    height: Dp = 48.dp,
+) {
+    LiquidTextButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier.heightIn(min = height),
+        accent = accent,
+        enabled = enabled,
+        destructive = destructive,
+        filled = filled,
+        height = height,
+        fontSize = 14.sp,
+        horizontalPadding = 8.dp,
+    )
 }
 
 /**
@@ -173,8 +220,8 @@ fun LiquidDot(
             .clip(CircleShape)
             .background(if (selected) accent else Color.Transparent)
             .border(
-                width = 1.4.dp,
-                color = if (selected) accent else accent.copy(alpha = 0.35f),
+                width = 1.2.dp,
+                color = if (selected) accent else accent.copy(alpha = 0.22f),
                 shape = CircleShape,
             ),
     )

@@ -60,6 +60,7 @@ import com.buffer.timemanager.domain.monthDay
 import com.buffer.timemanager.domain.weekday
 import com.buffer.timemanager.ui.components.BufferCard
 import com.buffer.timemanager.ui.components.BufferTextField
+import com.buffer.timemanager.ui.components.LiquidActionButton
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.sheets.BufferDialog
 import com.buffer.timemanager.ui.sheets.CalendarDialog
@@ -213,12 +214,7 @@ private fun WeekNavRow(
                 .height(30.dp)
                 .clip(CircleShape)
                 .background(
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                )
-                .border(
-                    width = 0.6.dp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                    shape = CircleShape,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                 )
                 .clickable(onClick = onPickRange),
             verticalAlignment = Alignment.CenterVertically,
@@ -456,7 +452,11 @@ private fun DayDetailDialog(
         title = "${day.monthDay()} ${day.weekday()}",
         subtitle = if (logs.isEmpty()) "这一天还没有记录" else "点一条记录，可以补一句备注",
         actions = {
-            DialogSecondaryButton(text = "关闭", onClick = onDismiss)
+            LiquidActionButton(
+                text = "关闭",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
     ) {
         Row(

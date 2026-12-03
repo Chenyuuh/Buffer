@@ -3,6 +3,7 @@ package com.buffer.timemanager.ui.sheets
 import android.os.Build
 import android.view.Gravity
 import android.view.ViewGroup
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -61,6 +62,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.buffer.timemanager.ui.components.TapAnchor
+import com.buffer.timemanager.ui.theme.HoldStillness
 import com.buffer.timemanager.ui.components.PrimaryPillButton
 import com.buffer.timemanager.ui.components.glassHighlight
 import com.buffer.timemanager.ui.components.tapScale
@@ -159,25 +161,37 @@ fun BufferDialog(
     ) {
         // 把 Dialog 窗口铺满整屏，否则 fillMaxSize() 只等于 wrap-content 窗口
         FullScreenWindow()
+        // 弹窗活着期间：下层整页模糊 + 所有循环动画停掉，关掉后自动恢复。
+        HoldStillness()
 
+        // 入场比原来的 620 慢一档：先让背景模糊落定，再让卡片「浮」上来。
+        // 只动 scale / alpha / translationY，不触发布局，每一帧都留在 RenderThread。
         val scale by animateFloatAsState(
             targetValue = when {
-                closing -> 0.92f
+                closing -> 0.96f
                 shown -> 1f
-                else -> 0.86f
+                else -> 0.92f
             },
             animationSpec = if (closing) {
-                tween(Motion.Quick)
+                tween(150)
             } else {
-                // 0.86 → 1：带一点过冲，像玻璃被「弹」出来
-                spring(dampingRatio = 0.62f, stiffness = 620f)
+                spring(dampingRatio = 0.74f, stiffness = 320f)
             },
             label = "dialogScale",
         )
         val fade by animateFloatAsState(
             targetValue = if (closing || !shown) 0f else 1f,
-            animationSpec = tween(Motion.Quick),
+            animationSpec = tween(if (closing) 150 else 280),
             label = "dialogAlpha",
+        )
+        val rise by animateDpAsState(
+            targetValue = if (shown && !closing) 0.dp else 14.dp,
+            animationSpec = if (closing) {
+                tween(150)
+            } else {
+                spring(dampingRatio = 0.78f, stiffness = 300f)
+            },
+            label = "dialogRise",
         )
 
         // 弹放在窗口里的位置：只用来算 transformOrigin，首帧还没布局时用 0.5 兜底
@@ -229,6 +243,7 @@ fun BufferDialog(
                         scaleX = scale
                         scaleY = scale
                         alpha = fade
+                        translationY = rise.toPx()
                     }
                     .onGloballyPositioned { coords ->
                         val pos = coords.positionInWindow()
@@ -545,11 +560,8 @@ fun DialogTextButton(
     destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val accent = when {
-        destructive -> MaterialTheme.colorScheme.error
-        color.alpha < 0.99f -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> MaterialTheme.colorScheme.primary
-    }
+    // 灰字按钮看起来像「禁用」，统一用页面强调色；深浅只靠填充浓淡区分。
+    val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     com.buffer.timemanager.ui.components.LiquidTextButton(
         text = text,
         onClick = onClick,

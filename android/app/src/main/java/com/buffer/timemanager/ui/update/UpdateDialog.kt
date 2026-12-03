@@ -173,7 +173,10 @@ fun UpdateDialog(
                     val url = manifest?.apkUrl
                     if (url != null) {
                         Spacer(Modifier.height(6.dp))
-                        DialogTextButton(text = "用浏览器下载") {
+                        DialogTextButton(
+                            text = "用浏览器下载",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             openInBrowser(context, url)
                         }
                     }

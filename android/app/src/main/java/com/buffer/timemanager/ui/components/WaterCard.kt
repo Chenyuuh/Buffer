@@ -88,6 +88,7 @@ import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.CardShape
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import com.buffer.timemanager.ui.theme.Motion
+import com.buffer.timemanager.ui.theme.Stillness
 import com.buffer.timemanager.ui.theme.springOf
 import com.buffer.timemanager.ui.theme.urgencyColor
 import kotlinx.coroutines.delay
@@ -344,8 +345,10 @@ fun WaterLevelCard(
     // 相位只驱动绘制，暂停后从同一位置接着流动。
     val phaseOffset = (event.id % 7) / 7f
     var waveTime by remember(event.id) { mutableLongStateOf(0L) }
-    LaunchedEffect(event.id, animateWaves) {
-        if (!animateWaves) return@LaunchedEffect
+    // 弹窗打开时整页都在模糊，波纹继续算也没有人看得见：直接停掉，省下每帧重绘。
+    val still = Stillness.active
+    LaunchedEffect(event.id, animateWaves, still) {
+        if (!animateWaves || still) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
         var elapsed = waveTime
         while (true) {

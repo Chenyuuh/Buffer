@@ -57,6 +57,8 @@ import com.buffer.timemanager.ui.components.ConfirmDialog
 import com.buffer.timemanager.ui.components.InsetDivider
 import com.buffer.timemanager.ui.components.InsetGroup
 import com.buffer.timemanager.ui.components.InsetRow
+import com.buffer.timemanager.ui.components.LiquidActionButton
+import com.buffer.timemanager.ui.components.LiquidActionRow
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.components.liquidPress
 import com.buffer.timemanager.ui.tour.tourAnchor
@@ -131,12 +133,7 @@ fun HabitsScreen(
                     .size(40.dp)
                     .liquidPress(addSource, scale = 0.90f)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                    .border(
-                        width = 0.8.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
-                        shape = CircleShape,
-                    )
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
                     .clickable(
                         interactionSource = addSource,
                         indication = null,
@@ -683,7 +680,33 @@ fun HabitEditorDialog(
                     )
                 )
             }
-            DialogTextButton(text = "取消", onClick = onDismiss)
+            LiquidActionRow {
+                LiquidActionButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                LiquidActionButton(
+                    text = "添加",
+                    enabled = name.isNotBlank(),
+                    filled = true,
+                    onClick = {
+                        onSave(
+                            Habit(
+                                name = name.trim(),
+                                emoji = emoji,
+                                color = color,
+                                dailyGoal = if (customMode) {
+                                    customGoal.toIntOrNull()?.coerceIn(1, 99) ?: 1
+                                } else {
+                                    goal
+                                },
+                            )
+                        )
+                    },
+                    modifier = Modifier.weight(1.2f),
+                )
+            }
         },
     ) {
         BufferTextField(

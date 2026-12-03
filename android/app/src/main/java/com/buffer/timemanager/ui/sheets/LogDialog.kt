@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.buffer.timemanager.data.Tag
 import com.buffer.timemanager.ui.components.BufferTextField
 import com.buffer.timemanager.ui.components.DurationPicker
+import com.buffer.timemanager.ui.components.LiquidActionButton
 import com.buffer.timemanager.ui.components.LogTagPicker
 import com.buffer.timemanager.ui.components.TapAnchor
 
@@ -69,18 +70,12 @@ fun LogDialog(
                     }
                 },
             )
-            Spacer(Modifier.height(8.dp))
-            Row(
+            Spacer(Modifier.height(10.dp))
+            LiquidActionButton(
+                text = "先不记",
+                onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DialogTextButton(
-                    text = "先不记",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onDismiss,
-                )
-            }
+            )
         },
     ) {
         BufferTextField(

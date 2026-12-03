@@ -170,8 +170,8 @@ private fun ModeSwitchButton(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = if (dark) 0.14f else 0.42f),
-                        Color.White.copy(alpha = if (dark) 0.06f else 0.18f),
+                        accented.copy(alpha = if (dark) 0.24f else 0.14f),
+                        Color.White.copy(alpha = if (dark) 0.06f else 0.16f),
                     ),
                 ),
             )
@@ -191,11 +191,6 @@ private fun ModeSwitchButton(
                     )
                 }
             }
-            .border(
-                width = 0.8.dp,
-                color = accented.copy(alpha = if (dark) 0.34f else 0.28f),
-                shape = CircleShape,
-            )
             .clickable(interactionSource = interaction, indication = null) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 scope.launch {

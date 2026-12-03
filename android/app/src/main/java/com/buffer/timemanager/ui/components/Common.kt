@@ -1027,22 +1027,23 @@ fun ConfirmDialog(
         // 破坏性确认：遮罩更实，画面先「压暗一层」，读起来才不飘
         scrimAlpha = 0.45f,
         actions = {
-            DialogPrimaryButton(
-                text = confirmLabel,
-                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                onClick = {
-                    onConfirm()
-                    onDismiss()
-                },
-            )
-            Spacer(Modifier.height(15.dp))
-            // 取消是「次要到底」的文字按钮：居中一行，不再做成第三个胶囊
-            DialogTextButton(
-                text = "取消",
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                onClick = onDismiss,
-            )
+            LiquidActionRow {
+                LiquidActionButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                LiquidActionButton(
+                    text = confirmLabel,
+                    filled = true,
+                    accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    onClick = {
+                        onConfirm()
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         },
     ) {
         Text(
