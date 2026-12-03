@@ -6,6 +6,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -74,13 +79,22 @@ fun Modifier.springPress(
 ): Modifier {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val factor by animateFloatAsState(
-        targetValue = if (pressed) scale else 1f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = 700f),
-        label = "springPress"
-    )
+    val factor = remember { Animatable(1f) }
+    var hasPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            hasPressed = true
+            factor.animateTo(scale, spring(dampingRatio = 0.55f, stiffness = 720f))
+        } else if (hasPressed) {
+            // 松手先过冲到 1.03 再落回：整页的点按都有一下「弹」
+            factor.animateTo(1.03f, tween(90))
+            factor.animateTo(1f, spring(dampingRatio = 0.30f, stiffness = 420f))
+            hasPressed = false
+        }
+    }
     return graphicsLayer {
-        scaleX = factor
-        scaleY = factor
+        val s = factor.value
+        scaleX = s
+        scaleY = s
     }
 }

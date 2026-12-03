@@ -13,6 +13,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import com.buffer.timemanager.ui.theme.UIStyle
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.LiquidGlassPane
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.glassFillBrush
 import androidx.compose.foundation.Canvas
@@ -499,6 +502,17 @@ fun BufferCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
+    if (showGlass && LocalUIStyle.current == UIStyle.LIQUID) {
+        LiquidGlassPane(
+            modifier = modifier.then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier),
+            shape = shape,
+            tintAlpha = 0.30f,
+            elevation = elevation,
+        ) {
+            Column(modifier = Modifier.padding(contentPadding.dp)) { content() }
+        }
+        return
+    }
     val surface = if (showGlass) {
         Modifier
             .softShadow(shape, elevation)

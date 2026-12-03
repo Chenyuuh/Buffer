@@ -57,6 +57,8 @@ import com.buffer.timemanager.BuildConfig
 import com.buffer.timemanager.data.AppSettings
 import com.buffer.timemanager.data.BufferRepository
 import com.buffer.timemanager.data.ThemeMode
+import com.buffer.timemanager.ui.theme.uiStyleOf
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.notify.Notifications
 import com.buffer.timemanager.ui.components.ConfirmDialog
 import com.buffer.timemanager.ui.components.GlassSwitch
@@ -113,6 +115,7 @@ fun SettingsScreen(
     val repo = container.repository
 
     var message by remember { mutableStateOf<String?>(null) }
+    var pendingStyle by remember { mutableStateOf<UIStyle?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showLicense by remember { mutableStateOf(false) }
@@ -227,6 +230,33 @@ fun SettingsScreen(
                 checked = settings.homeExpandedByDefault,
                 onChange = { scope.launch { store.setHomeExpandedByDefault(it) } },
             )
+            InsetDivider()
+            Column(modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 14.dp)) {
+                Text(
+                    text = "UI 风格",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "液态玻璃会真的折射背景；低版本或大面积面板自动退回磨砂",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    UIStyle.entries.forEach { style ->
+                        PillButton(
+                            text = style.label,
+                            selected = uiStyleOf(settings.uiStyle) == style,
+                            onClick = {
+                                scope.launch { store.setUIStyle(style.key) }
+                                pendingStyle = style
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -496,6 +526,19 @@ fun SettingsScreen(
         )
     }
 
+    pendingStyle?.let { style ->
+        ConfirmDialog(
+            title = "切换到${style.label}",
+            text = "外观要重启应用才会完全生效。当前页面会先关掉，重新打开后就是新风格；数据不受影响。",
+            confirmLabel = "立即重启",
+            onConfirm = {
+                pendingStyle = null
+                restartToApplyStyle(context)
+            },
+            onDismiss = { pendingStyle = null },
+        )
+    }
+
     if (showLicense) {
         ConfirmDialog(
             title = "开源许可",
@@ -714,4 +757,12 @@ private fun openAppNotificationSettings(context: Context) {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(direct) }
         .onFailure { runCatching { context.startActivity(fallback) } }
+}
+
+/** 换肤后重启：清掉返回栈再拉起自己，数据都在 DataStore / Room 里，不会丢。 */
+private fun restartToApplyStyle(context: android.content.Context) {
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    context.startActivity(intent)
+    (context as? android.app.Activity)?.finish()
 }

@@ -31,6 +31,8 @@ data class AppSettings(
     val homeExpandedByDefault: Boolean = false,
     // 上次导出备份的时刻，只用来在设置里提示「多久没备份了」
     val lastBackupAt: Long = 0L,
+    // v5.0.6 UI 皮肤：classic / liquid。启动时读一次，切换后需要重启才完全生效
+    val uiStyle: String = "classic",
     val hasSeenOnboarding: Boolean = false,
     // v2.1.0 番茄钟：只追加，默认值就是「25 / 5 / 15 / 有声」
     val pomodoroFocusMinutes: Int = 25,
@@ -62,6 +64,8 @@ class SettingsStore(context: Context) {
     suspend fun get(): AppSettings = settings.first()
 
     suspend fun setThemeMode(mode: ThemeMode) = edit(Keys.THEME) { mode.name }
+
+    suspend fun setUIStyle(style: String) = edit(Keys.UI_STYLE) { style }
 
     suspend fun setRemindersEnabled(enabled: Boolean) = edit(Keys.REMINDERS) { enabled.toString() }
 
@@ -153,6 +157,7 @@ class SettingsStore(context: Context) {
         hasSeenOnboarding = this[Keys.ONBOARDING]?.toBooleanStrictOrNull() ?: false,
         homeExpandedByDefault = this[Keys.HOME_EXPANDED]?.toBooleanStrictOrNull() ?: false,
         lastBackupAt = this[Keys.LAST_BACKUP_AT]?.toLongOrNull() ?: 0L,
+        uiStyle = this[Keys.UI_STYLE] ?: "classic",
         pomodoroFocusMinutes = this[Keys.POMO_FOCUS]?.toIntOrNull()?.coerceIn(1, 180) ?: 25,
         pomodoroShortBreak = this[Keys.POMO_SHORT_BREAK]?.toIntOrNull()?.coerceIn(1, 60) ?: 5,
         pomodoroLongBreak = this[Keys.POMO_LONG_BREAK]?.toIntOrNull()?.coerceIn(1, 120) ?: 15,
@@ -175,6 +180,7 @@ class SettingsStore(context: Context) {
         val ONBOARDING = stringPreferencesKey("has_seen_onboarding")
         val LAST_BACKUP_AT = stringPreferencesKey("last_backup_at")
         val HOME_EXPANDED = stringPreferencesKey("home_expanded_by_default")
+        val UI_STYLE = stringPreferencesKey("ui_style")
 
         // v2.1.0 番茄钟：旧键一个都没动，这里只追加
         val POMO_FOCUS = stringPreferencesKey("pomodoro_focus_minutes")

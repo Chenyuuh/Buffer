@@ -26,6 +26,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -63,15 +67,27 @@ import kotlinx.coroutines.launch
 @Composable
 fun Modifier.liquidPress(
     interactionSource: MutableInteractionSource,
-    scale: Float = 0.93f,
+    scale: Float = 0.90f,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
-    val factor by animateFloatAsState(
-        targetValue = if (pressed) scale else 1f,
-        animationSpec = spring(dampingRatio = 0.34f, stiffness = 620f),
-        label = "liquidPress",
-    )
-    return this.scale(factor)
+    val factor = remember { Animatable(1f) }
+    var hasPressed by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            hasPressed = true
+            factor.animateTo(scale, spring(dampingRatio = 0.58f, stiffness = 720f))
+        } else if (hasPressed) {
+            // 松手先冲过 1 一点再落回：这就是「过冲 → 放大 → 回弹」
+            factor.animateTo(1.045f, tween(90))
+            factor.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 420f))
+            hasPressed = false
+        }
+    }
+    return this.graphicsLayer {
+        val s = factor.value
+        scaleX = s
+        scaleY = s
+    }
 }
 
 /**

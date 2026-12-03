@@ -26,6 +26,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.view.WindowCompat
 import com.buffer.timemanager.ui.BufferRoot
 import com.buffer.timemanager.ui.theme.BufferTheme
+import com.buffer.timemanager.ui.theme.uiStyleOf
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import androidx.compose.runtime.CompositionLocalProvider
 import com.buffer.timemanager.ui.theme.PaintBackdrop
 import com.buffer.timemanager.ui.theme.WaterTaps
 import android.content.Intent
@@ -142,14 +145,18 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                     ) {
-                        BufferTheme(darkTheme = dark) {
-                            BufferRoot(
-                                container = applicationContext.appContainer,
-                                initialExactId = pendingExactId.value,
-                                initialFuzzyId = pendingFuzzyId.value,
-                                initialFocus = pendingFocus.value,
-                                overlayFlag = overlayOpen,
-                            )
+                        CompositionLocalProvider(
+                            LocalUIStyle provides uiStyleOf(settings?.uiStyle),
+                        ) {
+                            BufferTheme(darkTheme = dark) {
+                                BufferRoot(
+                                    container = applicationContext.appContainer,
+                                    initialExactId = pendingExactId.value,
+                                    initialFuzzyId = pendingFuzzyId.value,
+                                    initialFocus = pendingFocus.value,
+                                    overlayFlag = overlayOpen,
+                                )
+                            }
                         }
                     }
                 }

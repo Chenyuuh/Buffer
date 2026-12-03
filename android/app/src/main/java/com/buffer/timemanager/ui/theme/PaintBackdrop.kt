@@ -4,9 +4,12 @@ import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.produceState
@@ -59,6 +62,26 @@ class WaterTaps {
 internal data class TapPoint(val x: Float, val y: Float, val timeMs: Long)
 
 private class Star(val x: Float, val y: Float, val periodMs: Float, val phase: Float)
+
+/** 当前背景的一档近似：给液态玻璃做折射采样用（只取渐变 + 晕染，不重画星点/涟漪）。 */
+class SkyWash(val color: Color, val cx: Float, val cy: Float, val radius: Float)
+
+class SkyTone(
+    val top: Color,
+    val bottom: Color,
+    val washes: List<SkyWash>,
+    val dark: Boolean,
+)
+
+val LocalSkyTone = compositionLocalOf<SkyTone?> { null }
+
+/**
+ * 当前背景色板。PaintBackdrop 与页面内容是兄弟节点，CompositionLocal 传不过去，
+ * 所以用进程内的一份快照状态：玻璃节点读它来重画一块近似的背景做折射。
+ */
+object SkyToneHolder {
+    var current by androidx.compose.runtime.mutableStateOf<SkyTone?>(null)
+}
 
 @Composable
 fun PaintBackdrop(
@@ -119,6 +142,17 @@ fun PaintBackdrop(
     }
     val tapList = taps?.points
     val bandYs = remember { floatArrayOf(0.22f, 0.38f, 0.54f, 0.70f, 0.84f) }
+    val sky = remember(spec, dark) {
+        SkyTone(
+            top = veil(spec.top, dark),
+            bottom = veil(spec.bottom, dark),
+            washes = List(spec.washCount) { i ->
+                SkyWash(spec.washColor[i], spec.washCenterX[i], spec.washCenterY[i], spec.washRadius[i])
+            },
+            dark = dark,
+        )
+    }
+    androidx.compose.runtime.SideEffect { SkyToneHolder.current = sky }
 
     Box(modifier.fillMaxSize().drawBehind {
         val t = clock.longValue.toFloat()
