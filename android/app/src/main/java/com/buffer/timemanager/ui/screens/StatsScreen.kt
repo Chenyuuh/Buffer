@@ -1,6 +1,8 @@
 package com.buffer.timemanager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +19,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,18 +53,26 @@ import com.buffer.timemanager.domain.endMillis
 import com.buffer.timemanager.domain.monthDay
 import com.buffer.timemanager.domain.overlapsDay
 import com.buffer.timemanager.domain.startMillis
+import com.buffer.timemanager.io.CrashLog
 import com.buffer.timemanager.ui.components.BufferCard
 import com.buffer.timemanager.ui.components.EmptyMark
 import com.buffer.timemanager.ui.components.SectionHeader
+import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import java.time.LocalDate
 import kotlin.math.roundToInt
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.platform.LocalContext
-import com.buffer.timemanager.io.CrashLog
+
+/** 统计页的三种看法，点右上角那个胶囊循环切换。 */
+private enum class StatsMode(val label: String, val icon: ImageVector) {
+    OVERVIEW("统计", Icons.Rounded.Insights),
+    RECEIPT("生活小票", Icons.AutoMirrored.Rounded.ReceiptLong),
+    WEEK("周历", Icons.Rounded.CalendarMonth),
+}
 
 /**
  * 统计页。
  *
+ * 默认还是原来那三块（时间花在哪儿、缓冲池、今天）；
+ * 右上角按顺序切出「生活小票」和「周历」。
  * 刻意不画折线图和环形图：这个 App 想说明的是「时间花在哪儿了」，
  * 柱子和横条就够了，多一种图表只多一层噪音。
  */
@@ -65,6 +87,102 @@ fun StatsScreen(
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
     val ctx = LocalContext.current
     SideEffect { CrashLog.breadcrumb(ctx, "compose=StatsScreen") }
+
+    var modeIndex by rememberSaveable { mutableStateOf(0) }
+    val modes = StatsMode.entries
+    val mode = modes[modeIndex % modes.size]
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = mode.label,
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val subtitle = when (mode) {
+                    StatsMode.OVERVIEW -> null
+                    StatsMode.RECEIPT -> "今天 · ${today.monthValue}月${today.dayOfMonth}日"
+                    StatsMode.WEEK -> weekRange(today)
+                }
+                if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            ModeSwitchButton(
+                next = modes[(modeIndex + 1) % modes.size],
+                onClick = {
+                    modeIndex = (modeIndex + 1) % modes.size
+                },
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            when (mode) {
+                StatsMode.OVERVIEW -> OverviewContent(today, logs, fuzzies, exacts, tags)
+                StatsMode.RECEIPT -> LifeReceiptPage(today)
+                StatsMode.WEEK -> WeekTimelinePage(today = today, logs = logs, tags = tags)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeSwitchButton(next: StatsMode, onClick: () -> Unit) {
+    val dark = LocalIsDarkTheme.current
+    val haptics = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(
+                androidx.compose.ui.graphics.Color.White.copy(alpha = if (dark) 0.10f else 0.34f),
+            )
+            .border(
+                width = 0.5.dp,
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (dark) 0.12f else 0.5f),
+                shape = CircleShape,
+            )
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = next.icon,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = next.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun OverviewContent(
+    today: LocalDate,
+    logs: List<ActivityLog>,
+    fuzzies: List<FuzzyEvent>,
+    exacts: List<ExactEvent>,
+    tags: List<Tag>,
+) {
     val week = remember(logs, tags, today) { Statistics.week(logs, tags, today) }
     val completion = remember(fuzzies) { Statistics.completionRate(fuzzies) }
     val earlyDays = remember(fuzzies) { Statistics.averageEarlyDays(fuzzies) }
@@ -76,14 +194,6 @@ fun StatsScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "统计",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(14.dp))
-
         // ---------------- 本周总览 ----------------
         BufferCard(modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -217,6 +327,12 @@ fun StatsScreen(
 
         Spacer(Modifier.height(96.dp))
     }
+}
+
+private fun weekRange(today: LocalDate): String {
+    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    val sunday = monday.plusDays(6)
+    return "${monday.monthValue}/${monday.dayOfMonth} – ${sunday.monthValue}/${sunday.dayOfMonth}"
 }
 
 @Composable
