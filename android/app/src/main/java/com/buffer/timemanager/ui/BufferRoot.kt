@@ -101,6 +101,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -134,6 +135,7 @@ import com.buffer.timemanager.ui.components.BufferCard
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material.icons.rounded.Check
@@ -1429,25 +1431,52 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                     animationSpec = springOf(damping = 0.72f, stiffness = 380f),
                     label = "barPillX",
                 )
-                // 形变：先拉宽到 16%（140ms），再收回；停下时正好一格宽
+                // 液态拉丝：先朝目标方向拉长 26%，再用带回弹的弹簧收圆。
+                // 拉伸时纵向压扁 6%，看起来像被「吸」过去的一团液体，而不是色块平移。
                 val stretch = remember { Animatable(0f) }
                 var firstLayout by remember { mutableStateOf(true) }
+                val haptics = LocalHapticFeedback.current
                 LaunchedEffect(current) {
                     if (firstLayout) {
                         firstLayout = false
                         return@LaunchedEffect
                     }
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     stretch.snapTo(0f)
                     stretch.animateTo(
-                        targetValue = 0.16f,
-                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                        targetValue = 0.26f,
+                        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
                     )
                     stretch.animateTo(
                         targetValue = 0f,
-                        animationSpec = springOf(damping = 0.78f, stiffness = 380f),
+                        animationSpec = springOf(damping = 0.42f, stiffness = 460f),
                     )
                 }
                 val pillHeight = 58.dp
+
+                // 尾迹：拉丝方向后方留一层很淡的强调色，给「液体被拖着走」补一口气
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (pillX + ((cell * 0.18f) * -stretch.value * 6f)).roundToPx(),
+                                y = ((64.dp - pillHeight) / 2f).roundToPx(),
+                            )
+                        }
+                        .width(cell)
+                        .height(pillHeight)
+                        .graphicsLayer {
+                            scaleX = 1f + stretch.value * 1.9f
+                            scaleY = 1f - stretch.value * 0.30f
+                            alpha = (stretch.value * 2.2f).coerceIn(0f, 0.34f)
+                        }
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, primary.copy(alpha = 0.35f), Color.Transparent),
+                            ),
+                            RoundedCornerShape(29.dp),
+                        ),
+                )
 
                 LiquidGlassSurface(
                     modifier = Modifier
@@ -1459,7 +1488,10 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                         }
                         .width(cell)
                         .height(pillHeight)
-                        .graphicsLayer { scaleX = 1f + stretch.value },
+                        .graphicsLayer {
+                            scaleX = 1f + stretch.value
+                            scaleY = 1f - stretch.value * 0.22f
+                        },
                     shape = RoundedCornerShape(29.dp),
                     tint = if (dark) Color(0xFF2A3430) else Color.White,
                     tintAlpha = if (dark) 0.20f else 0.30f,

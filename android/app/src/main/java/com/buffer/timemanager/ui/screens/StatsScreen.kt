@@ -1,8 +1,12 @@
 package com.buffer.timemanager.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +34,15 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -58,10 +66,12 @@ import com.buffer.timemanager.io.CrashLog
 import com.buffer.timemanager.ui.components.BufferCard
 import com.buffer.timemanager.ui.components.PageHeader
 import com.buffer.timemanager.ui.components.PillButton
+import com.buffer.timemanager.ui.components.liquidPress
 import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.components.EmptyMark
 import com.buffer.timemanager.ui.components.SectionHeader
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -146,39 +156,72 @@ private fun ModeSwitchButton(
 ) {
     val dark = LocalIsDarkTheme.current
     val haptics = LocalHapticFeedback.current
-    Row(
+    val interaction = remember { MutableInteractionSource() }
+    val scope = rememberCoroutineScope()
+    // 点击时掠过一道高光：像液体被推着换向，而不是硬切
+    val sweep = remember { Animatable(0f) }
+    val accented = MaterialTheme.colorScheme.primary
+    Box(
         modifier = modifier
-            .width(104.dp)
+            .width(108.dp)
             .height(34.dp)
+            .liquidPress(interaction)
             .clip(CircleShape)
             .background(
-                androidx.compose.ui.graphics.Color.White.copy(alpha = if (dark) 0.10f else 0.34f),
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (dark) 0.14f else 0.42f),
+                        Color.White.copy(alpha = if (dark) 0.06f else 0.18f),
+                    ),
+                ),
             )
+            .drawBehind {
+                val progress = sweep.value
+                if (progress in 0.001f..0.999f) {
+                    val band = size.width * 0.55f
+                    val left = (size.width + band) * progress - band
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.45f to Color.White.copy(alpha = if (dark) 0.20f else 0.55f),
+                            1f to Color.Transparent,
+                            startX = left,
+                            endX = left + band,
+                        ),
+                    )
+                }
+            }
             .border(
-                width = 0.5.dp,
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (dark) 0.12f else 0.5f),
+                width = 0.8.dp,
+                color = accented.copy(alpha = if (dark) 0.34f else 0.28f),
                 shape = CircleShape,
             )
-            .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            .clickable(interactionSource = interaction, indication = null) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    sweep.snapTo(0f)
+                    sweep.animateTo(1f, tween(durationMillis = 320, easing = FastOutSlowInEasing))
+                    sweep.snapTo(0f)
+                }
                 onClick()
             },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = next.icon,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = next.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = next.icon,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = accented,
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = next.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }
 

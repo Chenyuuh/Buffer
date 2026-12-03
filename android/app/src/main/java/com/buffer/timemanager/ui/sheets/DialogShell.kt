@@ -545,24 +545,20 @@ fun DialogTextButton(
     destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val tint = when {
-        !enabled -> color.copy(alpha = 0.35f)
+    val accent = when {
         destructive -> MaterialTheme.colorScheme.error
-        else -> color
+        color.alpha < 0.99f -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.primary
     }
-    Box(
-        modifier = modifier
-            .heightIn(min = 44.dp)
-            .then(if (enabled) Modifier.tapScale(onClick = onClick) else Modifier)
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = tint,
-            maxLines = 1,
-        )
-    }
+    com.buffer.timemanager.ui.components.LiquidTextButton(
+        text = text,
+        onClick = onClick,
+        modifier = modifier,
+        accent = accent,
+        enabled = enabled,
+        destructive = destructive,
+        height = 34.dp,
+        fontSize = 13.sp,
+        horizontalPadding = 12.dp,
+    )
 }

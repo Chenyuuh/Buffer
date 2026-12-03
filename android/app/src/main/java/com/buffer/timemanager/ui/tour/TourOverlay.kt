@@ -351,9 +351,14 @@ fun TourOverlay(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onSkip, modifier = Modifier.height(32.dp)) {
-                        Text("跳过", fontSize = 13.sp, color = onSurface.copy(alpha = 0.5f))
-                    }
+                    com.buffer.timemanager.ui.components.LiquidTextButton(
+                        text = "跳过",
+                        onClick = onSkip,
+                        accent = onSurface.copy(alpha = 0.62f),
+                        height = 30.dp,
+                        fontSize = 12.sp,
+                        horizontalPadding = 12.dp,
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(

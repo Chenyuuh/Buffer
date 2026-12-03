@@ -207,19 +207,32 @@ private fun WeekNavRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ArrowButton(Icons.Rounded.ChevronLeft, "上一周", onPrev)
-        Text(
-            text = rangeText(weekStart, weekEnd),
+        Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onPickRange)
-                .padding(vertical = 6.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+                .height(30.dp)
+                .clip(CircleShape)
+                .background(
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                )
+                .border(
+                    width = 0.6.dp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                    shape = CircleShape,
+                )
+                .clickable(onClick = onPickRange),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = rangeText(weekStart, weekEnd),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
         ArrowButton(Icons.Rounded.ChevronRight, "下一周", onNext)
     }
 }

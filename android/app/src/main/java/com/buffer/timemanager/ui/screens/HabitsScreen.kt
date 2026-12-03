@@ -58,6 +58,7 @@ import com.buffer.timemanager.ui.components.InsetDivider
 import com.buffer.timemanager.ui.components.InsetGroup
 import com.buffer.timemanager.ui.components.InsetRow
 import com.buffer.timemanager.ui.components.PillButton
+import com.buffer.timemanager.ui.components.liquidPress
 import com.buffer.timemanager.ui.tour.tourAnchor
 import androidx.compose.foundation.combinedClickable
 import com.buffer.timemanager.ui.sheets.BufferDialog
@@ -124,12 +125,22 @@ fun HabitsScreen(
                 }
             }
             Spacer(Modifier.weight(1f))
+            val addSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
+                    .liquidPress(addSource, scale = 0.90f)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    .clickable { adding = true },
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    .border(
+                        width = 0.8.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
+                        shape = CircleShape,
+                    )
+                    .clickable(
+                        interactionSource = addSource,
+                        indication = null,
+                    ) { adding = true },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

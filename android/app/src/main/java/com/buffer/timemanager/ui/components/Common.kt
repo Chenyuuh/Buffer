@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawWithContent
@@ -651,14 +652,24 @@ fun PillButton(
             pop.animateTo(1f, tween(Motion.Quick))
         }
     }
+    val liquidSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .graphicsLayer {
                 scaleX = pop.value
                 scaleY = pop.value
             }
+            .liquidPress(liquidSource)
             .clip(PillShape)
             .background(background)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
+                        endY = size.height * 0.6f,
+                    ),
+                )
+            }
             .border(
                 width = 0.5.dp,
                 brush = Brush.verticalGradient(
@@ -666,7 +677,17 @@ fun PillButton(
                 ),
                 shape = PillShape
             )
-            .then(if (enabled) Modifier.tapScale(onClick = onClick) else Modifier)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = liquidSource,
+                        indication = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Text(
@@ -1094,9 +1115,10 @@ fun PrimaryPillButton(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 620f),
+        targetValue = if (pressed && enabled) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.32f, stiffness = 620f),
         label = "primaryPillPress",
     )
     Box(
@@ -1121,7 +1143,12 @@ fun PrimaryPillButton(
                 interactionSource = source,
                 indication = null,
                 enabled = enabled,
-                onClick = onClick,
+                onClick = {
+                    haptics.performHapticFeedback(
+                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+                    )
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {

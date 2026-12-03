@@ -620,9 +620,7 @@ private fun HiddenAppsHint(count: Int, onManage: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onManage)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -631,11 +629,13 @@ private fun HiddenAppsHint(count: Int, onManage: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.weight(1f))
-        Text(
+        com.buffer.timemanager.ui.components.LiquidTextButton(
             text = "管理",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            onClick = onManage,
+            accent = MaterialTheme.colorScheme.primary,
+            height = 28.dp,
+            fontSize = 11.5.sp,
+            horizontalPadding = 10.dp,
         )
     }
 }
