@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,9 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
+import com.buffer.timemanager.ui.components.PageHeader
 import com.buffer.timemanager.ui.tour.tourAnchor
 
 /**
@@ -31,43 +32,32 @@ import com.buffer.timemanager.ui.tour.tourAnchor
 @Composable
 fun DeepenHeader(
     focus: Boolean,
-    subtitle: String,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 0.dp,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val dark = LocalIsDarkTheme.current
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "Deepen",
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
-                color = cs.onSurface,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        }
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(cs.onSurface.copy(alpha = if (dark) 0.10f else 0.06f))
-                .padding(3.dp)
-                .tourAnchor("deepen.switch"),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            SegChip("专注", focus, onToggle)
-            SegChip("习惯", !focus, onToggle)
-        }
-    }
+    PageHeader(
+        title = "Deepen",
+        modifier = modifier,
+        horizontalPadding = horizontalPadding,
+        trailing = {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        MaterialTheme.colorScheme.onSurface.copy(
+                            alpha = if (LocalIsDarkTheme.current) 0.10f else 0.06f,
+                        )
+                    )
+                    .padding(3.dp)
+                    .tourAnchor("deepen.switch"),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                SegChip("专注", focus, onToggle)
+                SegChip("习惯", !focus, onToggle)
+            }
+        },
+    )
 }
 
 @Composable

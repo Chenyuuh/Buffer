@@ -124,12 +124,7 @@ fun PomodoroScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp),
     ) {
-        Spacer(Modifier.height(Spacing.m))
-        DeepenHeader(
-            focus = true,
-            subtitle = "把时间沉进去",
-            onToggle = onOpenHabits,
-        )
+        DeepenHeader(focus = true, onToggle = onOpenHabits)
         Spacer(Modifier.height(10.dp))
 
         if (focusLabel != null) {

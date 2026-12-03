@@ -63,6 +63,7 @@ import com.buffer.timemanager.ui.components.GlassSwitch
 import com.buffer.timemanager.ui.components.InsetDivider
 import com.buffer.timemanager.ui.components.InsetGroup
 import com.buffer.timemanager.ui.components.InsetRow
+import com.buffer.timemanager.ui.components.PageHeader
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.captureTapAnchor
@@ -164,12 +165,7 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "设置",
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        PageHeader(title = "设置", horizontalPadding = 0.dp)
         Spacer(Modifier.height(12.dp))
 
         message?.let { text ->

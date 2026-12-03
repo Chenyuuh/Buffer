@@ -467,6 +467,7 @@ class UpdateRepository(private val context: Context) {
      */
     private fun manifestSources(): List<String> = buildList {
         add(BuildConfig.UPDATE_MANIFEST_URL)
+        add(MANIFEST_CDN)
         MIRROR_PREFIXES.forEach { add(it + BuildConfig.UPDATE_MANIFEST_URL) }
     }
 
@@ -503,8 +504,16 @@ class UpdateRepository(private val context: Context) {
          */
         private val MIRROR_PREFIXES = listOf(
             "https://ghfast.top/",
-            "https://ghproxy.net/",
             "https://gh-proxy.com/",
+            "https://ghproxy.net/",
         )
+
+        /**
+         * 仓库根目录也存了一份 version.json，由 jsDelivr 的国内节点分发。
+         * GitHub 的 release 直链在部分网络下完全连不上，镜像也时好时坏；
+         * jsDelivr 至少能稳定把「有没有新版本」这一步做完，真下载再交给镜像。
+         */
+        private const val MANIFEST_CDN =
+            "https://cdn.jsdelivr.net/gh/Chenyuuh/Buffer@main/version.json"
     }
 }

@@ -56,6 +56,8 @@ import com.buffer.timemanager.domain.overlapsDay
 import com.buffer.timemanager.domain.startMillis
 import com.buffer.timemanager.io.CrashLog
 import com.buffer.timemanager.ui.components.BufferCard
+import com.buffer.timemanager.ui.components.PageHeader
+import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.components.EmptyMark
 import com.buffer.timemanager.ui.components.SectionHeader
@@ -101,31 +103,16 @@ fun StatsScreen(
     val mode = modes[modeIndex % modes.size]
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(Modifier.height(12.dp))
-        // 标题与切换按钮的行高、按钮宽度都固定死：三页之间只换内容，
-        // 头部一动不动（以前副标题只在两页出现，切换时整行会往下跳 2dp）。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = mode.label,
-                style = MaterialTheme.typography.displaySmall.copy(lineHeight = 42.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            ModeSwitchButton(
-                next = modes[(modeIndex + 1) % modes.size],
-                modifier = Modifier.tourAnchor("stats.switch"),
-                onClick = {
-                    modeIndex = (modeIndex + 1) % modes.size
-                },
-            )
-        }
+        PageHeader(
+            title = mode.label,
+            trailing = {
+                ModeSwitchButton(
+                    next = modes[(modeIndex + 1) % modes.size],
+                    modifier = Modifier.tourAnchor("stats.switch"),
+                    onClick = { modeIndex = (modeIndex + 1) % modes.size },
+                )
+            },
+        )
         Spacer(Modifier.height(10.dp))
         Box(modifier = Modifier.weight(1f)) {
             when (mode) {

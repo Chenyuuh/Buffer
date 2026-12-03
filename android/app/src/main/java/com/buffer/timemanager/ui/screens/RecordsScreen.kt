@@ -60,6 +60,7 @@ import com.buffer.timemanager.domain.monthDayText
 import com.buffer.timemanager.domain.effectiveUrgency
 import com.buffer.timemanager.domain.windowText
 import com.buffer.timemanager.ui.components.EmptyMark
+import com.buffer.timemanager.ui.components.PageHeader
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.components.SectionHeader
@@ -103,17 +104,12 @@ fun RecordsScreen(
     val sortedLogs = remember(logs) { logs.sortedByDescending { it.occurredAt } }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
             Column {
-                Text(
-                    text = "记录",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(12.dp))
+                PageHeader(title = "记录", horizontalPadding = 0.dp)
                 Row(
                     modifier = Modifier.tourAnchor("records.filter"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

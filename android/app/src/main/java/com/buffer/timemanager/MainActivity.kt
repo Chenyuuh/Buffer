@@ -108,19 +108,22 @@ class MainActivity : ComponentActivity() {
                     animationSpec = tween(180),
                     label = "bgBlur",
                 )
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (Build.VERSION.SDK_INT >= 31) {
-                                Modifier.blur(blurRadius, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                            } else {
-                                Modifier
-                            }
-                        )
-                ) {
+                Box(Modifier.fillMaxSize()) {
+                    // 只糊背景那一层。整棵根节点一起 blur 会把 QuickAdd / 随手记 / 引导
+                    // 这些「页面内弹层」也糊掉，看起来像点了没反应 —— 弹层永远留在模糊层之上。
                     PaintBackdrop(
-                        Modifier.fillMaxSize(),
+                        Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (Build.VERSION.SDK_INT >= 31) {
+                                    Modifier.blur(
+                                        blurRadius,
+                                        edgeTreatment = BlurredEdgeTreatment.Unbounded,
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
                         dark = dark,
                         taps = taps,
                         paused = overlayOpen.value,

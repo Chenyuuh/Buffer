@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,13 +107,7 @@ fun HabitsScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp),
     ) {
-        Spacer(Modifier.height(6.dp))
-        DeepenHeader(
-            focus = false,
-            onToggle = onOpenFocus,
-            subtitle = if (habits.isEmpty()) "每天做一点，比偶尔做很多更有用"
-            else "今天 $totalToday / ${habits.size} 个习惯已完成",
-        )
+        DeepenHeader(focus = false, onToggle = onOpenFocus)
 
         Spacer(Modifier.height(16.dp))
         Row(
@@ -653,13 +648,15 @@ fun HabitEditorDialog(
     var name by remember { mutableStateOf("") }
     var emoji by remember { mutableStateOf("🌱") }
     var goal by remember { mutableIntStateOf(1) }
+    var customGoal by remember { mutableStateOf("") }
+    var customMode by remember { mutableStateOf(false) }
     var color by remember { mutableStateOf(TagPalette.colorFor(1)) }
     val dark = LocalIsDarkTheme.current
 
     BufferDialog(
         onDismiss = onDismiss,
         title = "新建习惯",
-        subtitle = "小到不会失败，才坚持得下去",
+
         actions = {
             DialogPrimaryButton(text = "添加", enabled = name.isNotBlank()) {
                 onSave(
@@ -667,7 +664,11 @@ fun HabitEditorDialog(
                         name = name.trim(),
                         emoji = emoji,
                         color = color,
-                        dailyGoal = goal,
+                        dailyGoal = if (customMode) {
+                            customGoal.toIntOrNull()?.coerceIn(1, 99) ?: 1
+                        } else {
+                            goal
+                        },
                     )
                 )
             }
@@ -708,13 +709,27 @@ fun HabitEditorDialog(
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (1..5).forEach { n ->
+            (1..4).forEach { n ->
                 PillButton(
                     text = "$n 次",
-                    onClick = { goal = n },
-                    selected = goal == n,
+                    onClick = { goal = n; customMode = false },
+                    selected = !customMode && goal == n,
                 )
             }
+            PillButton(
+                text = "自定义",
+                onClick = { customMode = true },
+                selected = customMode,
+            )
+        }
+        if (customMode) {
+            Spacer(Modifier.height(10.dp))
+            BufferTextField(
+                value = customGoal,
+                onValueChange = { input -> customGoal = input.filter { it.isDigit() }.take(2) },
+                placeholder = "每天几次？",
+                keyboardType = KeyboardType.Number,
+            )
         }
         Spacer(Modifier.height(16.dp))
         Text(
