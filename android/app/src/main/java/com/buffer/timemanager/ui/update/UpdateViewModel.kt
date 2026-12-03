@@ -38,7 +38,11 @@ sealed interface UpdateState {
     /** [forced] 在解析清单时就算好，避免界面上多处各判一次。 */
     data class Available(val manifest: UpdateManifest, val forced: Boolean) : UpdateState
 
-    data class Downloading(val percent: Int) : UpdateState
+    /**
+     * [note] 是「正在换线路 / 正在重试」这类过程提示。
+     * 弱网时进度条可能十几秒不动，没有这句话会被当成卡死。
+     */
+    data class Downloading(val percent: Int, val note: String = "") : UpdateState
 
     data class Ready(val file: File) : UpdateState
 
@@ -192,10 +196,18 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         downloading = true
         _state.value = UpdateState.Downloading(0)
         viewModelScope.launch {
-            val result = repository.download(manifest) { percent ->
-                // 回调在线程池里；StateFlow 赋值本身原子，界面仍只在主线程收集
-                _state.value = UpdateState.Downloading(percent)
-            }
+            val result = repository.download(
+                manifest = manifest,
+                onProgress = { percent ->
+                    // 回调在线程池里；StateFlow 赋值本身原子，界面仍只在主线程收集
+                    val current = _state.value as? UpdateState.Downloading
+                    _state.value = UpdateState.Downloading(percent, current?.note.orEmpty())
+                },
+                onStatus = { note ->
+                    val current = _state.value as? UpdateState.Downloading
+                    _state.value = UpdateState.Downloading(current?.percent ?: 0, note)
+                },
+            )
             downloading = false
             lastManifest = manifest
             result.fold(

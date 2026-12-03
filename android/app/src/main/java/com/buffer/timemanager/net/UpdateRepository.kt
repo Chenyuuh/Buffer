@@ -5,8 +5,10 @@ import android.util.Log
 import com.buffer.timemanager.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
@@ -20,6 +22,10 @@ import java.security.MessageDigest
  * 升级清单与 APK 的取数层。刻意不用 OkHttp/Retrofit：
  * 这里是低频的两次 GET，多一个网络栈只会多一份要跟着 Compose/AGP 升级的依赖。
  *
+ * 直连 GitHub 在国内经常卡在 TLS 握手或 302 之后的对象存储上，表现就是「连接超时」。
+ * 所以清单和安装包都按「直连 → 备用线路」的顺序试，安装包还额外支持断点续传：
+ * 半截的 .part 留在盘上，下一次（或下一条线路）从断点继续，不用把 20MB 重下一遍。
+ *
  * 失败一律包装成 [UpdateFailureException]：上层只关心「哪一类错」，
  * 原始异常、HTTP 状态码、响应体片段都写进 `BufferUpdate` 日志。
  */
@@ -30,39 +36,75 @@ class UpdateRepository(private val context: Context) {
      * 与本机版本相同也不提示 —— 同版本重发的补丁包不该反复弹窗。
      */
     suspend fun check(): Result<UpdateManifest?> = withContext(Dispatchers.IO) {
-        val url = BuildConfig.UPDATE_MANIFEST_URL
-        try {
-            // 地址是 BuildConfig 里写死的，配错了不该表现成「网络错误」
-            if (!url.startsWith("https://")) {
-                throw UpdateFailureException(UpdateFailure.OTHER("更新地址不是 https"))
+        val sources = manifestSources()
+        var last: Throwable? = null
+        for ((index, url) in sources.withIndex()) {
+            val label = if (index == 0) "直连" else "线路$index"
+            for (attempt in 0 until CHECK_ATTEMPTS) {
+                try {
+                    val manifest = fetchManifest(url)
+                    Log.d(TAG, "清单 $label 成功")
+                    return@withContext Result.success(
+                        manifest.takeIf { it.versionCode > BuildConfig.VERSION_CODE },
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (throwable: Throwable) {
+                    last = throwable
+                    val failure = (throwable as? UpdateFailureException)?.failure
+                        ?: classify(throwable)
+                    Log.w(TAG, "清单 $label 第${attempt + 1}次失败 ${failure.id} url=$url")
+                    // 整个设备都没网时换线路也没用，直接收工
+                    if (failure == UpdateFailure.NO_NETWORK) {
+                        return@withContext Result.failure(reported("check", url, throwable))
+                    }
+                    // 内容是坏的：这一条线路没指望，换下一条，不重复撞
+                    if (failure is UpdateFailure.PARSE || failure is UpdateFailure.HTTP) break
+                    delay(RETRY_DELAY_MS * (attempt + 1))
+                }
             }
-            val json = readText(url)
-            val manifest = UpdateManifest.parse(json).getOrElse { parseError ->
-                throw UpdateFailureException(UpdateFailure.PARSE, parseError)
-            }
-            Result.success(manifest.takeIf { it.versionCode > BuildConfig.VERSION_CODE })
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (throwable: Throwable) {
-            Result.failure(reported("check", url, throwable))
         }
+        Result.failure(
+            reported("check", sources.first(), last ?: IOException("没有可用的更新源")),
+        )
     }
 
     /**
      * 下载并校验 APK。进度回调在 IO 线程触发，调用方自己决定怎么切线程。
+     *
+     * [onStatus] 只在「换线路 / 重试」时触发，用来在进度条下面补一句
+     * 「正在换一条线路」，否则用户只看到进度卡住，会以为又死了。
      */
-    suspend fun download(manifest: UpdateManifest, onProgress: (Int) -> Unit): Result<File> =
-        withContext(Dispatchers.IO) {
-            try {
-                Result.success(downloadBlocking(manifest, onProgress))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (throwable: Throwable) {
-                Result.failure(reported("download", manifest.apkUrl, throwable))
-            }
+    suspend fun download(
+        manifest: UpdateManifest,
+        onProgress: (Int) -> Unit,
+        onStatus: (String) -> Unit = {},
+    ): Result<File> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(downloadBlocking(manifest, onProgress, onStatus))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (throwable: Throwable) {
+            Result.failure(reported("download", manifest.apkUrl, throwable))
         }
+    }
 
-    private fun downloadBlocking(manifest: UpdateManifest, onProgress: (Int) -> Unit): File {
+    private fun fetchManifest(url: String): UpdateManifest {
+        // 地址是 BuildConfig 里写死的，配错了不该表现成「网络错误」
+        if (!url.startsWith("https://")) {
+            throw UpdateFailureException(UpdateFailure.OTHER("更新地址不是 https"))
+        }
+        val json = readText(url)
+        return UpdateManifest.parse(json).getOrElse { parseError ->
+            throw UpdateFailureException(UpdateFailure.PARSE, parseError)
+        }
+    }
+
+    private suspend fun downloadBlocking(
+        manifest: UpdateManifest,
+        onProgress: (Int) -> Unit,
+        onStatus: (String) -> Unit,
+    ): File {
         val dir = context.getExternalFilesDir("updates")
             ?: throw UpdateFailureException(
                 UpdateFailure.DISK,
@@ -74,9 +116,14 @@ class UpdateRepository(private val context: Context) {
 
         val name = "Buffer-${manifest.versionName}-${manifest.versionCode}.apk"
         val target = File(dir, name)
+        // 之前已经下完、字节数也对得上：直接复用，不再走网络
+        if (target.isFile && target.length() == manifest.sizeBytes) return target
+
         val part = File(dir, "$name.part")
-        // 除安装包本身外再留 8MB：写盘期间系统与安装器自己也要空间
-        val needed = manifest.sizeBytes + 8L * 1024L * 1024L
+        if (part.isFile && part.length() > manifest.sizeBytes) part.delete()
+        val have = if (part.isFile) part.length() else 0L
+        // 除剩余字节外再留 8MB：写盘期间系统与安装器自己也要空间
+        val needed = (manifest.sizeBytes - have).coerceAtLeast(0L) + RESERVE_BYTES
         val free = dir.usableSpace
         // usableSpace 为 0 表示取不到，这种情况不拦，交给写入失败去报错
         if (free in 1L until needed) {
@@ -86,59 +133,107 @@ class UpdateRepository(private val context: Context) {
             )
         }
 
-        try {
-            downloadTo(manifest, part, onProgress)
-        } catch (throwable: Throwable) {
-            // 半截文件既占空间又可能被下次安装误用
-            part.delete()
-            throw throwable
+        var last: Throwable? = null
+        for ((index, url) in apkSources(manifest).withIndex()) {
+            val label = if (index == 0) "直连" else "线路$index"
+            for (attempt in 0 until ATTEMPTS_PER_SOURCE) {
+                val before = if (part.isFile) part.length() else 0L
+                try {
+                    if (attempt > 0 || index > 0) {
+                        onStatus("$label 正在重试…")
+                    }
+                    downloadTo(url, manifest, part, onProgress)
+                    verify(part, manifest)
+                    if (target.exists() && !target.delete()) {
+                        throw UpdateFailureException(
+                            UpdateFailure.DISK,
+                            IOException("无法覆盖旧包 $target"),
+                        )
+                    }
+                    if (!part.renameTo(target)) {
+                        throw UpdateFailureException(
+                            UpdateFailure.DISK,
+                            IOException("重命名失败 $part -> $target"),
+                        )
+                    }
+                    return target
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (throwable: Throwable) {
+                    last = throwable
+                    val failure = (throwable as? UpdateFailureException)?.failure
+                        ?: classify(throwable)
+                    Log.w(
+                        TAG,
+                        "下载 $label 第${attempt + 1}次失败 ${failure.id} " +
+                            "part=${if (part.isFile) part.length() else 0} url=$url",
+                    )
+                    when (failure) {
+                        // 磁盘问题换线路也救不了
+                        is UpdateFailure.DISK -> throw throwable
+                        // 字节对不上说明 .part 已经脏了，留着只会让下一次续传出错
+                        UpdateFailure.CHECKSUM -> part.delete()
+                        else -> Unit
+                    }
+                    // 这条线路明确拒绝：不值得在同一地址上再撞
+                    if (failure is UpdateFailure.HTTP && failure.code in 400..499) break
+                    // 一个字节都没下到（多半是被墙/黑洞），同地址再试一次也是白等，直接换线路
+                    val gained = (if (part.isFile) part.length() else 0L) - before
+                    if (gained <= 0L && (failure == UpdateFailure.TIMEOUT || failure == UpdateFailure.NO_NETWORK)) break
+                    delay(RETRY_DELAY_MS * (attempt + 1))
+                }
+            }
         }
-
-        if (target.exists() && !target.delete()) {
-            part.delete()
-            throw UpdateFailureException(UpdateFailure.DISK, IOException("无法覆盖旧包 $target"))
-        }
-        if (!part.renameTo(target)) {
-            part.delete()
-            throw UpdateFailureException(UpdateFailure.DISK, IOException("重命名失败 $part -> $target"))
-        }
-        return target
+        throw last ?: IOException("没有可用的下载线路")
     }
 
-    private fun readText(url: String): String {
-        val connection = open(url)
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) throw httpFailure(connection, "清单")
-            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } finally {
-            connection.disconnect()
+    /**
+     * 单条线路的一次下载，支持从 `.part` 续传。
+     *
+     * 服务器忽略 Range 返回 200 时就从头写；返回 206 才追加。
+     * 中途断掉保留 `.part`，下一次调用会接着下，而不是把 20MB 重新拖一遍。
+     */
+    private fun downloadTo(
+        url: String,
+        manifest: UpdateManifest,
+        part: File,
+        onProgress: (Int) -> Unit,
+    ) {
+        val expected = manifest.sizeBytes
+        var start = if (part.isFile) part.length() else 0L
+        if (start > expected) {
+            part.delete()
+            start = 0L
         }
-    }
+        if (start == expected && expected > 0L) return
 
-    private fun downloadTo(manifest: UpdateManifest, part: File, onProgress: (Int) -> Unit) {
-        val connection = open(manifest.apkUrl)
+        val connection = open(url, rangeFrom = start)
         try {
             val code = connection.responseCode
+            if (code == 416) {
+                // 服务端的对象比本地 .part 还短，续传起点失效，删掉重来
+                part.delete()
+                throw UpdateFailureException(
+                    UpdateFailure.TIMEOUT,
+                    IOException("续传起点无效（416），已清掉半截文件"),
+                )
+            }
             if (code !in 200..299) throw httpFailure(connection, "下载")
 
-            // 服务端可能 chunked 传输（Content-Length 为 -1），也可能压根不给长度：
-            // 这时退回清单里的 sizeBytes，进度条照样能走完。
-            val total = connection.contentLengthLong.takeIf { it > 0L } ?: manifest.sizeBytes
-            val digest = MessageDigest.getInstance("SHA-256")
-            var written = 0L
+            val resumed = code == HttpURLConnection.HTTP_PARTIAL && start > 0L
+            if (!resumed) start = 0L
+            var written = start
             var lastPercent = -1
 
             connection.inputStream.use { input ->
-                part.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
+                FileOutputStream(part, resumed).use { output ->
+                    val buffer = ByteArray(BUFFER_BYTES)
                     while (true) {
                         val read = input.read(buffer)
                         if (read <= 0) break
                         output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
                         written += read
-                        val percent = ((written * 100L) / total).toInt().coerceIn(0, 100)
+                        val percent = ((written * 100L) / expected).toInt().coerceIn(0, 100)
                         // 只在小数点变化时回调，避免大文件刷出上万次重组
                         if (percent != lastPercent) {
                             lastPercent = percent
@@ -149,24 +244,54 @@ class UpdateRepository(private val context: Context) {
                 }
             }
 
-            if (written != manifest.sizeBytes) {
-                // 半截包按「校验不通过」处理：用户看得懂，日志里留着精确字节数
+            if (written != expected) {
+                // 保留 .part：下次从这里接着下，不把已下好的部分丢掉
                 throw UpdateFailureException(
-                    UpdateFailure.CHECKSUM,
+                    UpdateFailure.TIMEOUT,
                     IOException(
-                        "下载不完整 written=$written expected=${manifest.sizeBytes} " +
+                        "下载不完整 written=$written expected=$expected " +
                             "contentLength=${connection.contentLengthLong}",
                     ),
                 )
             }
+        } finally {
+            connection.disconnect()
+        }
+    }
 
-            val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-            if (!actual.equals(manifest.sha256, ignoreCase = true)) {
-                throw UpdateFailureException(
-                    UpdateFailure.CHECKSUM,
-                    IOException("sha256 不一致 actual=$actual expected=${manifest.sha256}"),
-                )
+    /** 字节数与 SHA-256 双重校验；对不上时异常里的数字足够线上定位。 */
+    private fun verify(part: File, manifest: UpdateManifest) {
+        val length = part.length()
+        if (length != manifest.sizeBytes) {
+            throw UpdateFailureException(
+                UpdateFailure.CHECKSUM,
+                IOException("下载不完整 actual=$length expected=${manifest.sizeBytes}"),
+            )
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        part.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER_BYTES)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
             }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        if (!actual.equals(manifest.sha256, ignoreCase = true)) {
+            throw UpdateFailureException(
+                UpdateFailure.CHECKSUM,
+                IOException("sha256 不一致 actual=$actual expected=${manifest.sha256}"),
+            )
+        }
+    }
+
+    private fun readText(url: String): String {
+        val connection = open(url, connectTimeoutMs = CHECK_CONNECT_TIMEOUT_MS, readTimeoutMs = CHECK_READ_TIMEOUT_MS)
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw httpFailure(connection, "清单")
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             connection.disconnect()
         }
@@ -184,7 +309,12 @@ class UpdateRepository(private val context: Context) {
      *  3. 日志里看不到最终落在哪个地址，线上排查只能靠猜。
      * 所以这里自己跟，最多 [MAX_REDIRECTS] 跳，每跳都要求 https。
      */
-    private fun open(url: String): HttpURLConnection {
+    private fun open(
+        url: String,
+        rangeFrom: Long = 0L,
+        connectTimeoutMs: Int = DOWNLOAD_CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = DOWNLOAD_READ_TIMEOUT_MS,
+    ): HttpURLConnection {
         var current = URL(url)
         var hops = 0
         while (true) {
@@ -195,8 +325,8 @@ class UpdateRepository(private val context: Context) {
                 )
             }
             val connection = (current.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 20_000
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
                 requestMethod = "GET"
                 // 下面的 while 自己处理 3xx
                 instanceFollowRedirects = false
@@ -207,6 +337,7 @@ class UpdateRepository(private val context: Context) {
                 // 不声明 identity 时个别 CDN 仍会 gzip：Content-Length 变成压缩后长度，
                 // 字节数与清单的 sizeBytes 对不上，会误报成「下载不完整」
                 setRequestProperty("Accept-Encoding", "identity")
+                if (rangeFrom > 0L) setRequestProperty("Range", "bytes=$rangeFrom-")
             }
 
             val code = connection.responseCode
@@ -225,6 +356,7 @@ class UpdateRepository(private val context: Context) {
             Log.d(TAG, "redirect $code ${connection.url} -> $location")
             // Location 可能是相对路径，用当前地址做 base 解析
             current = URL(current, location)
+            // 跟随重定向后 Range 头要重新带，否则续传会退化成整包下载
         }
     }
 
@@ -281,9 +413,44 @@ class UpdateRepository(private val context: Context) {
         return wrapped
     }
 
+    /**
+     * 直连在前，备用线路在后。这些前缀只是把原始 GitHub 地址包一层转发，
+     * 清单里的 apkUrl 与 BuildConfig 的清单地址可以原样拼上去。
+     */
+    private fun manifestSources(): List<String> = buildList {
+        add(BuildConfig.UPDATE_MANIFEST_URL)
+        MIRROR_PREFIXES.forEach { add(it + BuildConfig.UPDATE_MANIFEST_URL) }
+    }
+
+    private fun apkSources(manifest: UpdateManifest): List<String> = buildList {
+        add(manifest.apkUrl)
+        MIRROR_PREFIXES.forEach { add(it + manifest.apkUrl) }
+    }
+
     private companion object {
         private const val TAG = "BufferUpdate"
         private const val MAX_REDIRECTS = 5
+        private const val CHECK_ATTEMPTS = 1
+        private const val ATTEMPTS_PER_SOURCE = 2
+        private const val RETRY_DELAY_MS = 700L
+        private const val BUFFER_BYTES = 64 * 1024
+        private const val RESERVE_BYTES = 8L * 1024L * 1024L
+        private const val CHECK_CONNECT_TIMEOUT_MS = 8_000
+        private const val CHECK_READ_TIMEOUT_MS = 15_000
+        private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 15_000
+        private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000
+
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+
+        /**
+         * 国内可达性较好的 GitHub 转发。顺序试，失败自动换下一条。
+         * 换线路只影响这一轮的下载，装上的包仍然经过 SHA-256 校验，
+         * 所以这里的取舍是「可用」而不是「可信」——内容不对会当场被拦下。
+         */
+        private val MIRROR_PREFIXES = listOf(
+            "https://ghfast.top/",
+            "https://ghproxy.net/",
+            "https://gh-proxy.com/",
+        )
     }
 }

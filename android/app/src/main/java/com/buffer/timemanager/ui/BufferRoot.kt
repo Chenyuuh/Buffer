@@ -324,26 +324,31 @@ fun BufferRoot(
                 anchor = "home.calendar",
                 title = "日历在这里",
                 body = "点它翻到任意一天，也能回到今天。首页只显示你选中的那一天。",
+                tab = "TODAY",
             ),
             TourStep(
                 anchor = "home.exact",
                 title = "精确日程",
                 body = "左边这列是几点做什么。点一下新建，到点只提醒一次。",
+                tab = "TODAY",
             ),
             TourStep(
                 anchor = "home.fuzzy",
                 title = "缓冲池",
                 body = "只给一个时间窗口，这周做完都行。水越高越该做，没有「逾期」。",
+                tab = "TODAY",
             ),
             TourStep(
                 anchor = "home.todo",
                 title = "随手记",
                 body = "临时想到一句就放这儿，不占时间，也不催你。",
+                tab = "TODAY",
             ),
             TourStep(
                 anchor = "tab.bar",
                 title = "四个地方",
                 body = "记录看你做过的事，专注是番茄钟，统计里有小票和周历。",
+                tab = "TODAY",
             ),
             TourStep(
                 anchor = "records.filter",
@@ -1454,6 +1459,7 @@ private fun TabEntrance(tabIndex: Int, content: @Composable () -> Unit) {
  * 现在输入挪到浮层，日程区一动不动，只负责被糊掉。
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun TodoComposerOverlay(
     visible: Boolean,
     todos: List<Todo>,
@@ -1475,6 +1481,18 @@ private fun TodoComposerOverlay(
     BackHandler(enabled = visible) { close() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
+    // 收键盘就收起这张卡：以前收起键盘卡片还留着，和首页那张随手记叠成两份。
+    // 先等键盘真的出现过一次再监听，否则刚弹出、键盘还没起来的这一帧会被误判成「收掉了」。
+    val imeVisible = WindowInsets.isImeVisible
+    var imeShown by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            imeShown = true
+        } else if (imeShown) {
+            close()
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -1495,7 +1513,18 @@ private fun TodoComposerOverlay(
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 10.dp),
         ) {
-            BufferCard(contentPadding = 14) {
+            // 这里不用玻璃：背景里的字会透过卡片，正好干扰输入行。
+            // 一块实心卡，输入的时候只看见要记的那句话。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(elevation = 22.dp, shape = RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(
+                        if (LocalIsDarkTheme.current) Color(0xFF20262A) else Color(0xFFFFFCF7),
+                    )
+                    .padding(14.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "随手记",

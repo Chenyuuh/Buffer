@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.sheets.BufferDialog
 import com.buffer.timemanager.ui.sheets.DialogPrimaryButton
 import com.buffer.timemanager.ui.sheets.DialogSecondaryButton
+import com.buffer.timemanager.ui.sheets.DialogTextButton
 import com.buffer.timemanager.ui.theme.PillShape
 import java.util.Locale
 
@@ -151,15 +155,26 @@ fun UpdateDialog(
 
                 // 网络/空间这类「等会儿就好」的失败才给重试；
                 // 404、校验不过、缺权限再点一次结果不会变，只留关闭
-                state is UpdateState.Failed && state.reason.retryable -> Row(
+                state is UpdateState.Failed && state.reason.retryable -> Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(Modifier.weight(1f)) {
-                        DialogSecondaryButton(text = "关闭", onClick = onDismiss)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            DialogSecondaryButton(text = "关闭", onClick = onDismiss)
+                        }
+                        Box(Modifier.weight(1f)) {
+                            DialogPrimaryButton(text = "重试", onClick = onRetry)
+                        }
                     }
-                    Box(Modifier.weight(1f)) {
-                        DialogPrimaryButton(text = "重试", onClick = onRetry)
+                    val url = manifest?.apkUrl
+                    if (url != null) {
+                        Spacer(Modifier.height(6.dp))
+                        DialogTextButton(text = "用浏览器下载") {
+                            openInBrowser(context, url)
+                        }
                     }
                 }
 
@@ -179,7 +194,14 @@ fun UpdateDialog(
         when (state) {
             is UpdateState.Downloading -> {
                 Spacer(Modifier.height(14.dp))
-                DownloadProgress(percent = state.percent)
+                DownloadProgress(percent = state.percent, note = state.note)
+                val url = remembered?.apkUrl
+                if (url != null) {
+                    Spacer(Modifier.height(2.dp))
+                    DialogTextButton(text = "太慢？用浏览器下载") {
+                        openInBrowser(context, url)
+                    }
+                }
             }
 
             is UpdateState.Failed -> {
@@ -280,7 +302,7 @@ private fun NotesBlock(notes: List<String>) {
  * 系统的细线进度条在这里显得突兀，也省得跟着 material3 版本改 API。
  */
 @Composable
-private fun DownloadProgress(percent: Int) {
+private fun DownloadProgress(percent: Int, note: String = "") {
     val fraction by animateFloatAsState(
         targetValue = percent.coerceIn(0, 100) / 100f,
         label = "updateProgress",
@@ -303,11 +325,23 @@ private fun DownloadProgress(percent: Int) {
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "正在下载 $percent%",
+        text = if (note.isBlank()) "正在下载 $percent%" else "正在下载 $percent% · $note",
         style = MaterialTheme.typography.bodyMedium,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/**
+ * 浏览器兜底：应用内下载被网络卡住时，浏览器可能走了系统代理或已经登录的加速，
+ * 让它去打开同一个直链，至少用户还有第二条路。
+ */
+private fun openInBrowser(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
 }
 
 /** 安装包大小。小数用 Locale.US：中文环境里 "19,3 MB" 看着像列表分隔符。 */
