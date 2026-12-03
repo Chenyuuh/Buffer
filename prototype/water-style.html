@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>缓冲 · 液态玻璃 + 流动水位</title>
+<style>
+  :root{
+    --ink:#0E3A34;
+    --ink-soft:rgba(14,58,52,.68);
+    --mint:#7AD9B5;  --mint-a:#9BE7C9;
+    --amber:#FBC93F; --amber-a:#FFD978;
+    --coral:#F88174; --coral-a:#FFA79B;
+    --page:#EFF3EE;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;min-height:100%;padding:34px 16px 60px;
+    background:var(--page);
+    font-family:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:20px;
+    overflow-x:hidden;
+  }
+
+  /* ---------- 流动的雾面背景 ---------- */
+  body::before{
+    content:"";position:fixed;inset:-25%;z-index:-2;
+    background:
+      radial-gradient(38% 40% at 18% 14%, rgba(122,217,181,.92), transparent 72%),
+      radial-gradient(42% 44% at 88% 74%, rgba(251,201,63,.80), transparent 72%),
+      radial-gradient(36% 38% at 76% 12%, rgba(159,182,232,.72), transparent 70%),
+      radial-gradient(30% 30% at 30% 88%, rgba(248,129,116,.42), transparent 70%);
+    filter:blur(46px) saturate(120%);
+    animation:drift 24s ease-in-out infinite alternate;
+  }
+  body::after{
+    content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.05) 42%, rgba(255,255,255,.32));
+  }
+  @keyframes drift{
+    0%{transform:translate3d(-2%,-1%,0) scale(1.04)}
+    50%{transform:translate3d(2%,2%,0) scale(1.08)}
+    100%{transform:translate3d(-1%,3%,0) scale(1.03)}
+  }
+
+  .hint-top{
+    max-width:400px;font-size:12.5px;line-height:1.75;color:#4E5C56;
+    padding:13px 15px;border-radius:18px;
+    background:linear-gradient(160deg, rgba(255,255,255,.62), rgba(255,255,255,.34));
+    backdrop-filter:blur(18px) saturate(180%);
+    -webkit-backdrop-filter:blur(18px) saturate(180%);
+    border:1px solid rgba(255,255,255,.7);
+    box-shadow:0 16px 34px rgba(17,58,48,.12), inset 0 1px 0 rgba(255,255,255,.95);
+  }
+  .hint-top b{color:var(--ink)}
+
+  .stage{display:flex;flex-wrap:wrap;gap:30px;justify-content:center;align-items:flex-start}
+
+  /* ---------- 手机 ---------- */
+  .phone{
+    width:392px;border-radius:46px;padding:12px;position:relative;
+    background:linear-gradient(160deg, rgba(255,255,255,.55), rgba(255,255,255,.22));
+    backdrop-filter:blur(26px) saturate(180%);
+    -webkit-backdrop-filter:blur(26px) saturate(180%);
+    border:1px solid rgba(255,255,255,.75);
+    box-shadow:
+      0 30px 70px rgba(17,58,48,.24),
+      inset 0 1px 0 rgba(255,255,255,1),
+      inset 0 -1px 0 rgba(255,255,255,.4);
+  }
+  .screen{border-radius:36px;overflow:hidden;padding:18px 16px 20px;position:relative;min-height:660px;
+    background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.24));}
+
+  .statusbar{display:flex;justify-content:space-between;align-items:center;
+    font-size:12px;font-weight:600;color:var(--ink-soft);padding:2px 4px 12px}
+  .statusbar .pill{width:68px;height:21px;border-radius:12px;background:#123B36;opacity:.9}
+
+  .greet{font-size:12.5px;font-weight:600;color:var(--ink-soft);letter-spacing:.3px}
+  .date{font-size:27px;font-weight:800;letter-spacing:-.6px;margin-top:2px}
+  .date span{font-size:13px;font-weight:600;color:var(--ink-soft);margin-left:6px}
+  .sub{font-size:12px;color:var(--ink-soft);margin:6px 0 15px}
+
+  /* ---------- 玻璃卡 ---------- */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+  .card{
+    position:relative;border-radius:26px;overflow:hidden;height:150px;padding:13px 14px;cursor:pointer;
+    display:flex;flex-direction:column;justify-content:space-between;
+    backdrop-filter:blur(20px) saturate(190%);
+    -webkit-backdrop-filter:blur(20px) saturate(190%);
+    border:1px solid rgba(255,255,255,.68);
+    box-shadow:
+      0 16px 34px rgba(17,58,48,.16),
+      inset 0 1px 0 rgba(255,255,255,.95),
+      inset 0 -1px 0 rgba(255,255,255,.30);
+    transition:transform .16s ease, box-shadow .2s ease;
+  }
+  .card:active{transform:scale(.985)}
+  .card svg.water{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .card .top,.card .bottom{position:relative;z-index:2}
+  .card .top{display:flex;justify-content:space-between;align-items:flex-start}
+  .num{font-size:41px;font-weight:800;line-height:.86;letter-spacing:-1.5px;display:flex;align-items:flex-end;gap:3px}
+  .num small{font-size:12.5px;font-weight:600;letter-spacing:0;color:var(--ink-soft);padding-bottom:5px}
+  .circle{
+    width:23px;height:23px;border-radius:50%;flex:0 0 auto;position:relative;
+    background:linear-gradient(160deg, rgba(255,255,255,.85), rgba(255,255,255,.35));
+    border:1.4px solid rgba(255,255,255,.9);
+    box-shadow:0 3px 8px rgba(17,58,48,.10), inset 0 1px 0 #fff;
+    transition:all .18s;
+  }
+  .card.done .circle{background:#123B36;border-color:#123B36}
+  .card.done .circle::after{
+    content:"";position:absolute;left:5.5px;top:9.5px;width:10px;height:5px;
+    border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg);
+  }
+  .card.done .num{opacity:.4}
+  .bottom{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
+  .bottom .dot{width:6px;height:6px;border-radius:50%;background:var(--ink);opacity:.4;flex:0 0 auto}
+
+  .mint {background:linear-gradient(165deg, rgba(179,240,214,.62), rgba(122,217,181,.26))}
+  .amber{background:linear-gradient(165deg, rgba(255,232,158,.68), rgba(251,201,63,.24))}
+  .coral{background:linear-gradient(165deg, rgba(255,194,186,.66), rgba(248,129,116,.24))}
+
+  /* ---------- 详情卡 ---------- */
+  .detail{
+    margin-top:12px;position:relative;overflow:hidden;border-radius:28px;height:184px;padding:17px 19px;
+    display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;
+    backdrop-filter:blur(22px) saturate(190%);
+    -webkit-backdrop-filter:blur(22px) saturate(190%);
+    border:1px solid rgba(255,255,255,.7);
+    box-shadow:0 20px 44px rgba(17,58,48,.18), inset 0 1px 0 rgba(255,255,255,.98);
+  }
+  .detail svg.water{position:absolute;inset:0;width:100%;height:100%}
+  .detail .top,.detail .bottom{position:relative;z-index:2}
+  .detail .title{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:800}
+  .bignum{font-size:54px;font-weight:800;line-height:.9;letter-spacing:-2px;margin-top:9px}
+  .bignum small{font-size:14px;font-weight:700;color:var(--ink-soft);margin-left:4px;letter-spacing:0}
+  .hintline{font-size:12.5px;color:var(--ink-soft);margin-top:7px;font-weight:600}
+  .actions{display:flex;gap:10px;margin-top:12px}
+  .btn{
+    border:none;border-radius:999px;padding:13px 22px;font-size:13.5px;font-weight:800;
+    font-family:inherit;color:var(--ink);cursor:pointer;transition:transform .14s;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.primary{
+    flex:1;color:#F2F4F1;
+    background:linear-gradient(160deg,#1B4A42,#0F352F);
+    box-shadow:0 10px 22px rgba(15,53,47,.35), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .btn.ghost{
+    flex:1;
+    background:linear-gradient(160deg, rgba(255,255,255,.75), rgba(255,255,255,.35));
+    border:1px solid rgba(255,255,255,.8);
+    box-shadow:0 6px 14px rgba(17,58,48,.10), inset 0 1px 0 #fff;
+  }
+
+  /* ---------- 三档图例 ---------- */
+  .legend{display:flex;justify-content:center;gap:13px;margin-top:20px}
+  .lpill{
+    position:relative;width:94px;height:174px;border-radius:32px;overflow:hidden;padding:13px 12px;
+    display:flex;flex-direction:column;gap:3px;
+    backdrop-filter:blur(20px) saturate(190%);
+    -webkit-backdrop-filter:blur(20px) saturate(190%);
+    border:1px solid rgba(255,255,255,.7);
+    box-shadow:0 16px 32px rgba(17,58,48,.16), inset 0 1px 0 rgba(255,255,255,.95);
+  }
+  .lpill svg.water{position:absolute;inset:0;width:100%;height:100%}
+  .lpill .lbl{position:relative;z-index:2;font-size:12.5px;font-weight:800}
+  .lbig{position:relative;z-index:2;font-size:37px;font-weight:800;line-height:.9;letter-spacing:-1.4px}
+  .lbig small{font-size:11px;font-weight:600;color:var(--ink-soft);margin-left:2px}
+
+  .footline{margin-top:14px;font-size:11.5px;color:var(--ink-soft);text-align:center;line-height:1.7}
+
+  /* ---------- 底部玻璃导航 ---------- */
+  .tabbar{
+    position:absolute;left:12px;right:12px;bottom:12px;height:64px;border-radius:26px;
+    display:flex;align-items:center;padding:0 8px;
+    backdrop-filter:blur(26px) saturate(200%);
+    -webkit-backdrop-filter:blur(26px) saturate(200%);
+    background:linear-gradient(160deg, rgba(255,255,255,.72), rgba(255,255,255,.34));
+    border:1px solid rgba(255,255,255,.82);
+    box-shadow:0 20px 40px rgba(17,58,48,.22), inset 0 1px 0 #fff;
+  }
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+    font-size:10.5px;font-weight:700;color:rgba(14,58,52,.55)}
+  .tab .ico{width:19px;height:19px;border-radius:6px;background:currentColor;opacity:.55}
+  .tab.on{color:var(--ink)}
+  .tab.on .ico{opacity:1}
+  .fab{
+    position:absolute;right:22px;bottom:88px;width:54px;height:54px;border-radius:50%;
+    display:grid;place-items:center;color:#F2F4F1;font-size:26px;font-weight:700;cursor:pointer;
+    background:linear-gradient(160deg,#2C6B5B,#164038);
+    box-shadow:0 16px 30px rgba(15,53,47,.4), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+
+  /* ---------- 第二个屏幕：玻璃弹层 ---------- */
+  .sheet-screen{position:relative;min-height:660px;border-radius:36px;overflow:hidden;
+    background:linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.22))}
+  .scrim{position:absolute;inset:0;background:rgba(12,32,27,.26);backdrop-filter:blur(3px)}
+  .sheet{
+    position:absolute;left:12px;right:12px;bottom:12px;border-radius:28px;padding:18px 18px 20px;
+    backdrop-filter:blur(30px) saturate(200%);
+    -webkit-backdrop-filter:blur(30px) saturate(200%);
+    background:linear-gradient(165deg, rgba(255,255,255,.78), rgba(255,255,255,.5));
+    border:1px solid rgba(255,255,255,.9);
+    box-shadow:0 -10px 50px rgba(17,58,48,.28), inset 0 1px 0 #fff;
+  }
+  .sheet h3{margin:0;font-size:19px;font-weight:800;letter-spacing:-.4px}
+  .sheet .ssub{font-size:12px;color:var(--ink-soft);margin:5px 0 14px}
+  .field{
+    border-radius:16px;padding:13px 14px;font-size:13.5px;color:var(--ink-soft);
+    background:linear-gradient(160deg, rgba(255,255,255,.7), rgba(255,255,255,.4));
+    border:1px solid rgba(255,255,255,.85);
+    box-shadow:inset 0 1px 2px rgba(17,58,48,.06), inset 0 1px 0 #fff;
+    margin-bottom:12px;
+  }
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+  .chip{
+    padding:7px 13px;border-radius:12px;font-size:12.5px;font-weight:700;color:rgba(14,58,52,.7);
+    background:linear-gradient(160deg, rgba(255,255,255,.72), rgba(255,255,255,.4));
+    border:1px solid rgba(255,255,255,.8);
+  }
+  .chip.on{color:#0E3A34;background:linear-gradient(160deg, rgba(155,231,201,.85), rgba(122,217,181,.55));
+    border-color:rgba(255,255,255,.95);box-shadow:inset 0 1px 0 #fff}
+  .preview{
+    border-radius:18px;padding:13px 14px;margin-bottom:16px;
+    background:linear-gradient(165deg, rgba(179,240,214,.55), rgba(122,217,181,.22));
+    border:1px solid rgba(255,255,255,.85);
+    box-shadow:inset 0 1px 0 #fff;
+  }
+  .preview .p1{font-size:15px;font-weight:800;letter-spacing:-.3px}
+  .preview .p2{font-size:11.5px;color:var(--ink-soft);margin-top:4px;font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="hint-top">
+  <b>液态玻璃 + 流动水位</b><br>
+  背景是缓慢游动的彩色雾面，所有卡片、导航、弹层都是半透明玻璃片：有玻璃边框的高光、顶部一道内高光、以及带颜色的柔和投影。<br>
+  水位卡里的水一直在动——水面缓慢向前流，同时整条水面轻轻起伏；三张卡的水波相位各不相同，不会被看出来是同一个动画。
+</div>
+
+<div class="stage">
+
+  <!-- ============ 屏 1：首页 ============ -->
+  <div class="phone">
+    <div class="screen">
+      <div class="statusbar"><span>23:58</span><span class="pill"></span><span>5G</span></div>
+
+      <div class="greet">晚上好</div>
+      <div class="date">11月29日<span>周六</span></div>
+      <div class="sub">必须准点的 2 件，缓冲池里还有 6 件</div>
+
+      <div class="grid" id="grid"></div>
+
+      <div class="detail amber" id="detail">
+        <div class="top">
+          <div class="title"><span style="width:6px;height:6px;border-radius:50%;background:var(--ink);opacity:.45"></span>洗空调滤网</div>
+          <div class="bignum" id="dnum">12<small>天</small></div>
+        </div>
+        <div class="bottom">
+          <div class="hintline">差不多了 · 见底之前做完都算数</div>
+          <div class="actions">
+            <button class="btn primary" id="doneBtn">做完了</button>
+            <button class="btn ghost" id="laterBtn">再等一周</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="legend" id="legend"></div>
+      <div class="footline">水位 = 窗口已经过去的比例<br>不需要百分比，看一眼就知道还剩多少</div>
+
+      <div class="fab">+</div>
+      <div class="tabbar">
+        <div class="tab on"><span class="ico"></span>今天</div>
+        <div class="tab"><span class="ico"></span>记录</div>
+        <div class="tab"><span class="ico"></span>统计</div>
+        <div class="tab"><span class="ico"></span>设置</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 屏 2：玻璃弹层 ============ -->
+  <div class="phone">
+    <div class="screen sheet-screen">
+      <div class="scrim"></div>
+      <div class="sheet">
+        <h3>新建缓冲事项</h3>
+        <div class="ssub">只给一个时间窗口，什么时候做都算数</div>
+        <div class="field">要做什么？例如：把换季衣服收拾了</div>
+        <div class="field">多久之内弄完？（说个大概） · 1 个月</div>
+        <div class="chips">
+          <span class="chip">3 天</span>
+          <span class="chip">1 周</span>
+          <span class="chip">2 周</span>
+          <span class="chip on">1 个月</span>
+          <span class="chip">3 个月</span>
+          <span class="chip">半年</span>
+        </div>
+        <div class="preview">
+          <div class="p1">11/29 – 01/01 · 共 34 天</div>
+          <div class="p2">共 34 天 · 期望在 12月29日 前后完成</div>
+        </div>
+        <div class="chips">
+          <span class="chip">工作</span>
+          <span class="chip on">生活</span>
+          <span class="chip">健康</span>
+          <span class="chip">社交</span>
+        </div>
+        <button class="btn primary" style="width:100%">放进缓冲池</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ---------------- 水面：一条正弦波，所有卡片共用一个动画循环 ---------------- */
+function wavePath(level, phase, amp, lift = 0){
+  const y = 100 - Math.max(0, Math.min(1, level)) * 100 + lift;
+  const wl = 130;
+  let d = `M0 ${(y + amp*Math.sin(phase)).toFixed(2)}`;
+  for (let x = 0; x <= 100; x += 1.6){
+    const yy = y + amp * Math.sin((x / wl) * 2 * Math.PI + phase);
+    d += ` L${x.toFixed(1)} ${yy.toFixed(2)}`;
+  }
+  d += ' L100 101 L0 101 Z';
+  return d;
+}
+
+const TONES = {
+  mint:  { water:'#7AD9B5', deep:'#57C79E' },
+  amber: { water:'#FBC93F', deep:'#E7B02A' },
+  coral: { water:'#F88174', deep:'#E96A5C' }
+};
+const SURFACES = [];
+
+function paintWater(host, level, tone, phase){
+  const t = TONES[tone];
+  host.insertAdjacentHTML('afterbegin',
+    `<svg class="water" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+       <path fill="${t.deep}" opacity=".55"/>
+       <path fill="${t.water}" opacity=".92"/>
+     </svg>`);
+  const svg = host.querySelector('svg.water');
+  const [back, front] = svg.querySelectorAll('path');
+  SURFACES.push({ back, front, level, phase });
+}
+
+function animateWater(now){
+  const t = now / 1000;
+  for (const s of SURFACES){
+    const drift = t * 0.85;
+    const lift = Math.sin(t * 0.75 + s.phase) * 1.15;
+    s.front.setAttribute('d', wavePath(s.level, s.phase + drift, 2.6, lift));
+    s.back.setAttribute('d',  wavePath(s.level + 0.018, s.phase + 0.9 + drift * 1.1, 3.4, lift));
+  }
+  requestAnimationFrame(animateWater);
+}
+requestAnimationFrame(animateWater);
+
+/* ---------------- 数据 ---------------- */
+const ITEMS = [
+  { title:'猫体外驱虫', num:37, suffix:'天前', level:1.00, tone:'coral' },
+  { title:'净水器换滤芯', num:2,  suffix:'天',   level:0.96, tone:'coral' },
+  { title:'整理换季衣服', num:9,  suffix:'天',   level:0.55, tone:'amber' },
+  { title:'洗牙',       num:41, suffix:'天',   level:0.09, tone:'mint'  }
+];
+
+const grid = document.getElementById('grid');
+ITEMS.forEach((it, i) => {
+  const el = document.createElement('article');
+  el.className = `card ${it.tone}`;
+  el.innerHTML = `
+    <div class="top">
+      <div class="num">${it.num}<small>${it.suffix}</small></div>
+      <span class="circle"></span>
+    </div>
+    <div class="bottom"><span class="dot"></span>${it.title}</div>`;
+  grid.appendChild(el);
+  paintWater(el, it.level, it.tone, i * 0.7);
+  el.querySelector('.circle').addEventListener('click', e => {
+    e.stopPropagation();
+    el.classList.toggle('done');
+  });
+});
+
+paintWater(document.getElementById('detail'), 0.72, 'amber', 0.4);
+
+const LEGEND = [
+  { lbl:'还早',     num:5,  level:0.26, tone:'mint'  },
+  { lbl:'差不多了', num:13, level:0.62, tone:'amber' },
+  { lbl:'该做了',   num:17, level:0.93, tone:'coral' }
+];
+const legend = document.getElementById('legend');
+LEGEND.forEach((it, i) => {
+  const el = document.createElement('div');
+  el.className = `lpill ${it.tone}`;
+  el.innerHTML = `<div class="lbl">${it.lbl}</div><div class="lbig">${it.num}<small>天</small></div>`;
+  legend.appendChild(el);
+  paintWater(el, it.level, it.tone, i * 1.1 + 0.3);
+});
+
+const dnum = document.getElementById('dnum');
+document.getElementById('doneBtn').addEventListener('click', () => { dnum.innerHTML = '0<small>天</small>'; });
+document.getElementById('laterBtn').addEventListener('click', () => { dnum.innerHTML = '19<small>天</small>'; });
+</script>
+</body>
+</html>
