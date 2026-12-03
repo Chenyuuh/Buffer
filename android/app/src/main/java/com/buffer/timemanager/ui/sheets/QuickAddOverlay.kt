@@ -115,12 +115,6 @@ fun QuickAddOverlay(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "有钟点的进精确日程，只有日期的进缓冲池",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant.copy(alpha = 0.55f),
-                        )
                     }
                     Box(
                         Modifier
@@ -151,14 +145,13 @@ fun QuickAddOverlay(
 
                 Spacer(Modifier.height(12.dp))
 
-                if (drafts.isEmpty()) {
+                if (drafts.isEmpty() && text.isNotBlank()) {
                     Text(
-                        text = if (text.isBlank()) "比如：明天 9 点开会，下午 3 点取快递，周日给妈妈订蛋糕"
-                        else "还没认出时间，会先建成一条缓冲事项",
+                        text = "还没认出时间，会先建成一条缓冲事项",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant.copy(alpha = 0.55f),
                     )
-                } else {
+                } else if (drafts.isNotEmpty()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

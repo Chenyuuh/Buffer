@@ -104,8 +104,8 @@ class MainActivity : ComponentActivity() {
                 // Dialog 在独立 window 里，不会被糊到。
                 val overlayOpen = remember { mutableStateOf(false) }
                 val blurRadius by animateDpAsState(
-                    targetValue = if (overlayOpen.value) 26.dp else 0.dp,
-                    animationSpec = tween(180),
+                    targetValue = if (overlayOpen.value) 10.dp else 0.dp,
+                    animationSpec = tween(140),
                     label = "bgBlur",
                 )
                 Box(Modifier.fillMaxSize()) {

@@ -165,6 +165,7 @@ fun Modifier.glassBlurBehind(
     active: Boolean,
     radiusDp: Float = 30f,
     saturation: Float = 0.92f,
+    animated: Boolean = true,
 ): Modifier = composed {
     // 安全模式：完全不装 RenderEffect（二分验证 GPU 模糊是不是崩溃源）
     if (!Effects.glassBlurEnabled) return@composed this
@@ -175,11 +176,17 @@ fun Modifier.glassBlurBehind(
             CrashLog.breadcrumb(context, "glass=blur")
         }
     }
-    val radius by animateFloatAsState(
-        targetValue = if (active) radiusDp else 0f,
-        animationSpec = tween(Motion.Base),
-        label = "blur"
-    )
+    // 弹层打开时整页重绘，半径再逐帧动画会明显拖慢入场；需要瞬时生效就传 animated = false。
+    val radius = if (!animated) {
+        if (active) radiusDp else 0f
+    } else {
+        val animatedRadius by animateFloatAsState(
+            targetValue = if (active) radiusDp else 0f,
+            animationSpec = tween(Motion.Base),
+            label = "blur"
+        )
+        animatedRadius
+    }
     if (Build.VERSION.SDK_INT >= 31) {
         this.then(
             Modifier.graphicsLayer {

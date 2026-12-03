@@ -74,7 +74,7 @@ fun DeepenHeader(
                 val cell = (maxWidth - 0.dp) / 2
                 val thumbX by animateDpAsState(
                     targetValue = if (focus) 0.dp else cell,
-                    animationSpec = spring(dampingRatio = 0.52f, stiffness = 500f),
+                    animationSpec = spring(dampingRatio = 0.34f, stiffness = 560f),
                     label = "deepenThumb",
                 )
                 val stretch = remember { Animatable(0f) }
@@ -85,8 +85,8 @@ fun DeepenHeader(
                         return@LaunchedEffect
                     }
                     stretch.snapTo(0f)
-                    stretch.animateTo(0.16f, tween(110, easing = FastOutSlowInEasing))
-                    stretch.animateTo(0f, spring(dampingRatio = 0.44f, stiffness = 480f))
+                    stretch.animateTo(0.22f, tween(110, easing = FastOutSlowInEasing))
+                    stretch.animateTo(0f, spring(dampingRatio = 0.30f, stiffness = 520f))
                 }
                 Box(
                     modifier = Modifier
@@ -122,7 +122,7 @@ private fun SegChip(
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .liquidPress(interaction, scale = 0.94f)
+            .liquidPress(interaction, scale = 0.88f)
             .clip(RoundedCornerShape(50))
             .clickable(
                 interactionSource = interaction,

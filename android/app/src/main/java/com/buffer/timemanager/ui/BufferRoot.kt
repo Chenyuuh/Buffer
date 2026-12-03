@@ -127,6 +127,7 @@ import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.captureTapAnchor
 import com.buffer.timemanager.ui.components.InsetGroup
 import com.buffer.timemanager.ui.components.InsetRow
+import com.buffer.timemanager.ui.components.liquidTapRipple
 import com.buffer.timemanager.ui.components.glassHighlight
 import com.buffer.timemanager.ui.components.softShadow
 import com.buffer.timemanager.ui.components.tapScale
@@ -320,18 +321,19 @@ fun BufferRoot(
     var todoComposer by rememberSaveable { mutableStateOf(false) }
     // Deepen 页：false = 番茄钟，true = 习惯养成
     var deepenHabits by rememberSaveable { mutableStateOf(false) }
-    // 两个页面之间不做硬切：先轻轻收暗，再换内容，用弹簧把它托回来
-    val deepenFade = remember { Animatable(1f) }
+    // 切换不改透明度：半透明会把后面那层模糊透上来，看起来就是「闪一下」。
+    // 只做一次轻微的缩放回弹，页面全程是实的。
     val deepenPop = remember { Animatable(1f) }
 
     fun goDeepen(toHabits: Boolean) {
         if (toHabits == deepenHabits) return
+        deepenHabits = toHabits
         scope.launch {
-            deepenFade.animateTo(0f, tween(110))
-            deepenPop.snapTo(0.965f)
-            deepenHabits = toHabits
-            launch { deepenPop.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 380f)) }
-            deepenFade.animateTo(1f, tween(200))
+            deepenPop.snapTo(0.955f)
+            deepenPop.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.34f, stiffness = 540f),
+            )
         }
     }
     var quickAddOpen by rememberSaveable { mutableStateOf(false) }
@@ -581,7 +583,8 @@ fun BufferRoot(
     }
 
     // 教程必须盖住底栏与 FAB，所以它是 Scaffold 的兄弟节点、且排在它后面
-    Box(Modifier.fillMaxSize()) {
+    // 水波纹挂在这一层：在内容模糊之上、弹层之下。
+    Box(Modifier.fillMaxSize().liquidTapRipple()) {
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -605,9 +608,6 @@ fun BufferRoot(
             )
             // 底栏退场只改变绘制。正文底部取底栏占位与当前键盘高度的较大值。
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                if (!todoComposer) {
-                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
-                }
                 Spacer(Modifier.height(12.dp))
                 Box(
                     modifier = Modifier
@@ -729,7 +729,7 @@ fun BufferRoot(
                 .consumeWindowInsets(inner)
                 // 弹层打开时把整页内容糊掉（API 31+ 生效，低版本退化为只压暗）。
                 // 专注层是全屏不透明 Dialog，不再需要这里再糊一次。
-                .glassBlurBehind(contentBlur, radiusDp = 20f),
+                .glassBlurBehind(contentBlur, radiusDp = 14f, animated = false),
         ) {
             // BISECT：切 tab 不加过渡动画，任何时刻只有一个页面在 composition 里。
             // 若这样就不崩了，说明 AnimatedContent 的“两屏同场”才是本因，
@@ -779,7 +779,6 @@ fun BufferRoot(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = deepenFade.value
                                 scaleX = deepenPop.value
                                 scaleY = deepenPop.value
                             },

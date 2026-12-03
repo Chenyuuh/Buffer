@@ -237,30 +237,6 @@ fun SettingsScreen(
             tintAlpha = 0.40f,
             title = "专注",
         ) {
-            SettingPillRow(
-                title = "专注时长",
-                options = listOf(25, 45, 50),
-                selected = settings.pomodoroFocusMinutes,
-                suffix = " 分钟",
-                onSelect = { scope.launch { store.setPomodoroFocusMinutes(it) } },
-            )
-            InsetDivider()
-            SettingPillRow(
-                title = "短休息",
-                options = listOf(5, 10),
-                selected = settings.pomodoroShortBreak,
-                suffix = " 分钟",
-                onSelect = { scope.launch { store.setPomodoroShortBreak(it) } },
-            )
-            InsetDivider()
-            SettingPillRow(
-                title = "长休息",
-                options = listOf(15, 20, 30),
-                selected = settings.pomodoroLongBreak,
-                suffix = " 分钟",
-                onSelect = { scope.launch { store.setPomodoroLongBreak(it) } },
-            )
-            InsetDivider()
             SettingSwitchRow(
                 title = "结束提示音",
                 subtitle = "计时结束时响一声",
@@ -365,22 +341,6 @@ fun SettingsScreen(
             )
             InsetDivider()
             SettingActionRow(
-                icon = Icons.Rounded.Shield,
-                tint = MaterialTheme.colorScheme.tertiary,
-                title = "隐私说明",
-                subtitle = "数据只在这台手机上",
-                onClick = { showPrivacy = true },
-            )
-            InsetDivider()
-            SettingActionRow(
-                icon = Icons.Rounded.Code,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                title = "开源许可",
-                subtitle = "PolyForm Noncommercial 1.0.0",
-                onClick = { showLicense = true },
-            )
-            InsetDivider()
-            SettingActionRow(
                 icon = Icons.Rounded.Chat,
                 tint = MaterialTheme.colorScheme.primary,
                 title = "意见反馈",
@@ -449,6 +409,33 @@ fun SettingsScreen(
                 destructive = true,
                 onClick = { confirmClear = true },
                 modifier = Modifier.captureTapAnchor(anchor),
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------------- 关于 Buffer ----------------
+        InsetGroup(
+            modifier = Modifier.fillMaxWidth(),
+            tintAlpha = 0.40f,
+            title = "关于 Buffer",
+        ) {
+            AboutIntro()
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Shield,
+                tint = MaterialTheme.colorScheme.tertiary,
+                title = "隐私说明",
+                subtitle = "数据只在这台手机上",
+                onClick = { showPrivacy = true },
+            )
+            InsetDivider()
+            SettingActionRow(
+                icon = Icons.Rounded.Code,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                title = "开源许可",
+                subtitle = "PolyForm Noncommercial 1.0.0",
+                onClick = { showLicense = true },
             )
         }
 
@@ -523,32 +510,43 @@ fun SettingsScreen(
     }
 }
 
-/** 三选一之类的小选项行：标题在左，胶囊在右。 */
+/**
+ * 「关于 Buffer」的正文：说清楚它是什么，不按版本罗列改了什么。
+ */
 @Composable
-private fun SettingPillRow(
-    title: String,
-    options: List<Int>,
-    selected: Int,
-    suffix: String,
-    onSelect: (Int) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+private fun AboutIntro() {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
+            text = "Buffer 是一个把时间分成两条轨道的工具。",
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = cs.onSurface,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { value ->
-                PillButton(
-                    text = "$value$suffix",
-                    selected = value == selected,
-                    onClick = { onSelect(value) },
-                )
-            }
-        }
+        Text(
+            text = "该准时的事放进精确日程，到点提醒一次；不必卡死时间的事放进缓冲池，" +
+                "只给一个最早到最晚的窗口，哪天做都行。缓冲事项用一条水位表达紧迫度，" +
+                "颜色随水位从薄荷走到珊瑚，不标红、不算逾期。",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant.copy(alpha = 0.78f),
+        )
+        Text(
+            text = "做完的事记进活动记录，可以补一句备注；统计页把一周的记录画成时间轴，" +
+                "也能看看今天手机用在了哪里。Deepen 里一半是番茄钟，一半是每天一点的习惯。" +
+                "所有数据只留在这台手机上，导出一份 JSON 就能带走。",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant.copy(alpha = 0.78f),
+        )
+        Text(
+            text = "当前版本 ${BuildConfig.APP_VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant.copy(alpha = 0.55f),
+        )
     }
 }
 

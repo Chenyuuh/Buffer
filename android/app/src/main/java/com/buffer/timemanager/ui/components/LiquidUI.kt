@@ -1,6 +1,8 @@
 package com.buffer.timemanager.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -25,16 +27,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.composed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -42,6 +52,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
+import kotlinx.coroutines.launch
 
 /**
  * 液态按压：按下缩到 [scale]，松手用带过冲的弹簧弹回。
@@ -225,4 +236,54 @@ fun LiquidDot(
                 shape = CircleShape,
             ),
     )
+}
+
+
+private data class TapWave(val at: Offset, val progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>)
+
+/**
+ * 落在空白处的一圈水波。
+ *
+ * 走 Initial 阶段只「看」不「吃」：按钮自己的点击、拖拽一点都不受影响，
+ * 所以可以挂在整页根节点上，当作全 App 的轻反馈。
+ */
+@Composable
+fun Modifier.liquidTapRipple(accent: Color = MaterialTheme.colorScheme.primary): Modifier = composed {
+    val scope = rememberCoroutineScope()
+    val waves = remember { mutableStateListOf<TapWave>() }
+    this
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.firstOrNull { it.pressed && !it.previousPressed }?.let { change ->
+                        val wave = TapWave(change.position, Animatable(0f))
+                        waves.add(wave)
+                        if (waves.size > 6) waves.removeAt(0)
+                        scope.launch {
+                            wave.progress.animateTo(1f, tween(560))
+                            waves.remove(wave)
+                        }
+                    }
+                }
+            }
+        }
+        .drawWithContent {
+            drawContent()
+            waves.forEach { wave ->
+                val p = wave.progress.value
+                val r = 16.dp.toPx() + 74.dp.toPx() * p
+                drawCircle(
+                    color = accent.copy(alpha = 0.20f * (1f - p)),
+                    radius = r,
+                    center = wave.at,
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.06f * (1f - p)),
+                    radius = r * 0.62f,
+                    center = wave.at,
+                )
+            }
+        }
 }
