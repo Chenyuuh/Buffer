@@ -321,16 +321,7 @@ fun LiquidGlassSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = LocalIsDarkTheme.current
-    if (LocalUIStyle.current == UIStyle.LIQUID) {
-        LiquidGlassPane(
-            modifier = modifier,
-            shape = shape,
-            tintAlpha = (tintAlpha + frost).coerceIn(0f, 0.8f),
-            elevation = elevation,
-            edgeAlpha = edgeAlpha,
-        ) { content() }
-        return
-    }
+    // 液态模式不再给经典组件套壳：ui/liquid 里是独立渲染，避免「玻璃贴在旧 UI 上」。
     val fillAlpha = (tintAlpha + frost).coerceIn(0f, 0.96f)
 
     // 牛奶感：上沿更乳白、下沿更透，模拟玻璃曲面对光的弯折。

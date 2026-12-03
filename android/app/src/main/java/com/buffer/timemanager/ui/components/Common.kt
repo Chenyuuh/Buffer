@@ -502,17 +502,7 @@ fun BufferCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
-    if (showGlass && LocalUIStyle.current == UIStyle.LIQUID) {
-        LiquidGlassPane(
-            modifier = modifier.then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier),
-            shape = shape,
-            tintAlpha = 0.30f,
-            elevation = elevation,
-        ) {
-            Column(modifier = Modifier.padding(contentPadding.dp)) { content() }
-        }
-        return
-    }
+    // 液态模式走 ui/liquid 自己的卡片，不再把玻璃当皮套在经典卡上。
     val surface = if (showGlass) {
         Modifier
             .softShadow(shape, elevation)

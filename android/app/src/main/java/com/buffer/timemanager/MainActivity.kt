@@ -30,6 +30,7 @@ import com.buffer.timemanager.ui.theme.uiStyleOf
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import androidx.compose.runtime.CompositionLocalProvider
 import com.buffer.timemanager.ui.theme.PaintBackdrop
+import com.buffer.timemanager.ui.liquid.LiquidBackdropHost
 import com.buffer.timemanager.ui.theme.WaterTaps
 import android.content.Intent
 import com.buffer.timemanager.io.CrashLog
@@ -149,6 +150,8 @@ class MainActivity : ComponentActivity() {
                             LocalUIStyle provides uiStyleOf(settings?.uiStyle),
                         ) {
                             BufferTheme(darkTheme = dark) {
+                              // 液态玻璃按窗口坐标采样这张全屏背景；经典风格下它只是多一层空转。
+                              LiquidBackdropHost {
                                 BufferRoot(
                                     container = applicationContext.appContainer,
                                     initialExactId = pendingExactId.value,
@@ -156,6 +159,7 @@ class MainActivity : ComponentActivity() {
                                     initialFocus = pendingFocus.value,
                                     overlayFlag = overlayOpen,
                                 )
+                              }
                             }
                         }
                     }

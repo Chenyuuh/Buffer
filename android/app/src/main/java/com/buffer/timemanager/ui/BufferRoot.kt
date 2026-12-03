@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.IntOffset
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -148,6 +150,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
 import com.buffer.timemanager.ui.tour.TourAnchors
+import com.buffer.timemanager.ui.liquid.LiquidDock
+import com.buffer.timemanager.ui.liquid.LiquidPage
+import com.buffer.timemanager.ui.liquid.LiquidToday
 import com.buffer.timemanager.ui.tour.TourOverlay
 import com.buffer.timemanager.ui.tour.TourStep
 import com.buffer.timemanager.ui.tour.tourAnchor
@@ -316,6 +321,8 @@ fun BufferRoot(
     }
 
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    // 液态玻璃模式走独立外壳（浮空 dock + 按窗口坐标采样的玻璃），不叠在经典布局上。
+    val liquidStyle = LocalUIStyle.current == UIStyle.LIQUID
     var showAddChooser by remember { mutableStateOf(false) }
     // 随手记浮动输入层：打开时把整页糊掉，键盘只顶这个浮层，不压上面的日程区
     var todoComposer by rememberSaveable { mutableStateOf(false) }
@@ -642,6 +649,7 @@ fun BufferRoot(
                         ) {
                             BufferBottomBar(
                                 current = tabIndex,
+                                liquid = liquidStyle,
                                 onChange = { next ->
                                     // 先落一条面包屑再切：万一新页面在组合期就崩，文件里能看见「想切到哪」
                                     CrashLog.breadcrumb(context, "tab→" + Tab.entries[next].name)
@@ -736,7 +744,25 @@ fun BufferRoot(
             // 后续再换 Crossfade / 简单 alpha 动画重做。
             TabEntrance(tabIndex = tabIndex) {
                 when (Tab.entries[tabIndex]) {
-                    Tab.TODAY -> TodayScreen(
+                    Tab.TODAY -> if (liquidStyle) LiquidPage(tabIndex) { LiquidToday(
+                        today = today,
+                        exacts = todayExacts,
+                        fuzzies = activeFuzzies,
+                        tags = tags,
+                        todos = todos,
+                        onOpenCalendar = { showCalendar = true },
+                        onAddExact = { exactForm = ExactForm(null, today, LocalTime.of(9, 0), LocalTime.of(10, 0)) },
+                        onAddFuzzy = { fuzzyForm = FuzzyForm(null) },
+                        onExactClick = { event ->
+                            val start = event.startAt.toLocalDateTime()
+                            exactForm = ExactForm(event, start.toLocalDate(), start.toLocalTime(), event.endAt.toLocalDateTime().toLocalTime())
+                        },
+                        onFuzzyClick = { detail = it },
+                        onOpenQuickAdd = { quickAddOpen = true },
+                        onQuickAdd = { showAddChooser = true },
+                        onOpenTodoComposer = { todoComposer = true },
+                        onToggleTodo = { todo -> scope.launch { repo.toggleTodo(todo) } },
+                    ) } else TodayScreen(
                         today = today,
                         exacts = todayExacts,
                         fuzzies = activeFuzzies,
@@ -1428,7 +1454,16 @@ private fun AddChoiceRow(
  * tab 自己不再画背景，只负责变色 + 图标弹跳 + 按压缩放。
  */
 @Composable
-private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
+private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit, liquid: Boolean = false) {
+    if (liquid) {
+        LiquidDock(
+            icons = Tab.entries.map { it.icon },
+            labels = Tab.entries.map { it.label },
+            current = current,
+            onChange = onChange,
+        )
+        return
+    }
     val dark = LocalIsDarkTheme.current
     val barShape = RoundedCornerShape(32.dp)
     val surface = MaterialTheme.colorScheme.surface
