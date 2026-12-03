@@ -1,13 +1,13 @@
 {
   "channel": "android-debug",
-  "versionCode": 57,
-  "versionName": "5.0.2",
+  "versionCode": 58,
+  "versionName": "5.0.3",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.2/Buffer-5.0.2.apk",
-  "sha256": "b952fc52b30e94d6c501b6157f36eb684dca552b44738256d6250d9f0efd97c8",
-  "sizeBytes": 20573789,
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.3/Buffer-5.0.3.apk",
+  "sha256": "380cbc603d599ef7217253784588c6c65c37ba6a361c6f8dc2e26259e9bbe77b",
+  "sizeBytes": 20590173,
   "notes": [
-    "fix: 一句话输入可触可输、页头统一、习惯自定义目标、更新走国内 CDN，发布 5.0.2 (57)"
+    "feat: 液态按钮与 Q 弹切换动效、交互文字统一成按钮，发布 5.0.3 (58)"
   ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.2"
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.3"
 }
