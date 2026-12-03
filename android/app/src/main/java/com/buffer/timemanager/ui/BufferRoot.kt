@@ -298,9 +298,9 @@ fun BufferRoot(
             LocalContext.current.applicationContext as Application,
         )
     )
-    val updateState by updateVm.state.collectAsStateWithLifecycle()
+    // 这里只收「弹窗开没开」这一个布尔，用于给底下的页面加模糊；
+    // 具体状态由 UpdateHost 自己收，避免下载进度把整棵树带着重组。
     val updateDialogVisible by updateVm.dialogVisible.collectAsStateWithLifecycle()
-
     val today = Clock.today()
     val todayExacts = remember(exacts, today) {
         exacts.filter { it.overlapsDay(today) }.sortedWith(compareBy({ it.startAt }, { it.id }))
@@ -872,7 +872,7 @@ fun BufferRoot(
                                     tourReady = false
                                 },
                                 onCheckUpdate = { updateVm.check(manual = true) },
-                                updateState = updateState,
+                                updateStateFlow = updateVm.state,
                             )
                         }
                     }
@@ -1328,16 +1328,24 @@ fun BufferRoot(
         )
     }
 
-    // 升级弹窗放在最后：全局唯一的弹层，不该被某个 tab 的进入动画盖住
-    if (updateDialogVisible) {
-        UpdateDialog(
-            state = updateState,
-            onDismiss = updateVm::dismiss,
-            onDownload = updateVm::download,
-            onInstall = updateVm::install,
-            onRetry = updateVm::retry,
-        )
-    }
+    // 升级弹窗放在最后：全局唯一的弹层，不该被某个 tab 的进入动画盖住。
+    // 状态在这一层单独收集，下载进度每 1% 更新时只重组这一小块，
+    // 不再把整棵 BufferRoot（五个 tab、日历、弹窗）跟着重算一遍。
+    UpdateHost(updateVm)
+}
+
+@Composable
+private fun UpdateHost(vm: UpdateViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val visible by vm.dialogVisible.collectAsStateWithLifecycle()
+    if (!visible) return
+    UpdateDialog(
+        state = state,
+        onDismiss = vm::dismiss,
+        onDownload = vm::download,
+        onInstall = vm::install,
+        onRetry = vm::retry,
+    )
 }
 
 @Composable

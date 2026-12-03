@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shield
 import com.buffer.timemanager.ui.update.UpdateState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -94,7 +97,11 @@ fun SettingsScreen(
     onStartTour: () -> Unit,
     /** 点「检查更新」。状态由上层持有，设置页只负责显示。 */
     onCheckUpdate: () -> Unit = {},
-    updateState: UpdateState = UpdateState.Idle,
+    /**
+     * 传 Flow 而不是当前值：下载进度每 1% 变一次，
+     * 在行内单独收集就只重组这一行，不会把整页设置连同五个分组重算。
+     */
+    updateStateFlow: StateFlow<UpdateState> = MutableStateFlow(UpdateState.Idle),
 ) {
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
     val ctx = LocalContext.current
@@ -342,14 +349,7 @@ fun SettingsScreen(
                 )
             }
             InsetDivider()
-            SettingActionRow(
-                icon = Icons.Rounded.Refresh,
-                tint = MaterialTheme.colorScheme.primary,
-                title = "检查更新",
-                subtitle = null,
-                onClick = onCheckUpdate,
-                trailingText = updateStatusText(updateState),
-            )
+            UpdateCheckRow(stateFlow = updateStateFlow, onCheckUpdate = onCheckUpdate)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -669,6 +669,22 @@ private fun SettingActionRow(
             )
         }
     }
+}
+
+@Composable
+private fun UpdateCheckRow(
+    stateFlow: StateFlow<UpdateState>,
+    onCheckUpdate: () -> Unit,
+) {
+    val state by stateFlow.collectAsStateWithLifecycle()
+    SettingActionRow(
+        icon = Icons.Rounded.Refresh,
+        tint = MaterialTheme.colorScheme.primary,
+        title = "检查更新",
+        subtitle = null,
+        onClick = onCheckUpdate,
+        trailingText = updateStatusText(state),
+    )
 }
 
 /**

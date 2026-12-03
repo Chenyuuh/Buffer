@@ -79,6 +79,12 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
     private var downloading = false
 
     /**
+     * 检查中用户把弹窗关掉时置位：结果回来不再把弹窗顶到脸上。
+     * 只作用于一次检查，下一次手动点「检查更新」照常打开。
+     */
+    private var dismissedWhileChecking = false
+
+    /**
      * 下载失败后「重试」直接复用这份清单：清单刚拉过，没理由再打一次网络，
      * 而且弱网下重试时再拉一次清单等于把失败概率乘二。
      */
@@ -107,7 +113,10 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         checking = true
+        dismissedWhileChecking = false
         _state.value = UpdateState.Checking
+        // 手动检查先把弹窗立起来：弱网下要等几秒，不能让用户点完像没发生
+        if (manual) _dialogVisible.value = true
         viewModelScope.launch {
             val result = repository.check()
             checking = false
@@ -123,8 +132,8 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                             manifest = manifest,
                             forced = BuildConfig.VERSION_CODE < manifest.minSupportedCode,
                         )
-                        // 静默检查只在真有更新时打扰用户
-                        _dialogVisible.value = true
+                        // 静默检查只在真有更新时打扰用户；用户自己关掉了检查中弹窗就不再顶上来
+                        if (!dismissedWhileChecking) _dialogVisible.value = true
                     }
                 },
                 onFailure = { throwable ->
@@ -183,6 +192,8 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismiss() {
         val current = _state.value
+        // 检查还没回来：记下这次关闭，等结果时不要又把弹窗弹出来
+        if (current is UpdateState.Checking) dismissedWhileChecking = true
         // 强制更新不给关；下载中也不关，否则任务在后台跑完却没人知道
         if (current is UpdateState.Available && current.forced) return
         if (current is UpdateState.Downloading) return

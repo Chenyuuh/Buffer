@@ -4,9 +4,15 @@ import android.content.Context
 import android.util.Log
 import com.buffer.timemanager.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -36,37 +42,79 @@ class UpdateRepository(private val context: Context) {
      * 与本机版本相同也不提示 —— 同版本重发的补丁包不该反复弹窗。
      */
     suspend fun check(): Result<UpdateManifest?> = withContext(Dispatchers.IO) {
+        try {
+            val manifest = fetchFirstManifest()
+            Result.success(manifest.takeIf { it.versionCode > BuildConfig.VERSION_CODE })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (throwable: Throwable) {
+            Result.failure(reported("check", BuildConfig.UPDATE_MANIFEST_URL, throwable))
+        }
+    }
+
+    /**
+     * 四条线路同时发，谁先回来用谁。
+     *
+     * 以前是一条一条试：直连被卡住时要等满 connect + read 才轮到镜像，
+     * 四条约等于把「检查更新」拖成十几秒——用户看到的就是一直转圈。
+     * 并发之后耗时就等于最快那条线路的耗时；失败的线路只写日志，不影响结果。
+     * 子协程放在独立 scope 里，拿到结果立刻 cancel，不让慢线路拖住调用方。
+     */
+    private suspend fun fetchFirstManifest(): UpdateManifest {
         val sources = manifestSources()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val results = Channel<Pair<String, Result<UpdateManifest>>>(Channel.UNLIMITED)
         var last: Throwable? = null
-        for ((index, url) in sources.withIndex()) {
-            val label = if (index == 0) "直连" else "线路$index"
-            for (attempt in 0 until CHECK_ATTEMPTS) {
-                try {
-                    val manifest = fetchManifest(url)
-                    Log.d(TAG, "清单 $label 成功")
-                    return@withContext Result.success(
-                        manifest.takeIf { it.versionCode > BuildConfig.VERSION_CODE },
-                    )
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (throwable: Throwable) {
-                    last = throwable
-                    val failure = (throwable as? UpdateFailureException)?.failure
-                        ?: classify(throwable)
-                    Log.w(TAG, "清单 $label 第${attempt + 1}次失败 ${failure.id} url=$url")
-                    // 整个设备都没网时换线路也没用，直接收工
-                    if (failure == UpdateFailure.NO_NETWORK) {
-                        return@withContext Result.failure(reported("check", url, throwable))
+        try {
+            sources.forEachIndexed { index, url ->
+                val label = if (index == 0) "直连" else "线路$index"
+                scope.launch {
+                    val outcome = try {
+                        Result.success(fetchManifest(url))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (throwable: Throwable) {
+                        Result.failure<UpdateManifest>(throwable)
                     }
-                    // 内容是坏的：这一条线路没指望，换下一条，不重复撞
-                    if (failure is UpdateFailure.PARSE || failure is UpdateFailure.HTTP) break
-                    delay(RETRY_DELAY_MS * (attempt + 1))
+                    results.trySend(label to outcome)
                 }
             }
+
+            val winner = withTimeoutOrNull(CHECK_DEADLINE_MS) {
+                var remaining = sources.size
+                var found: UpdateManifest? = null
+                while (remaining > 0 && found == null) {
+                    val (label, outcome) = results.receive()
+                    remaining -= 1
+                    outcome.fold(
+                        onSuccess = {
+                            Log.d(TAG, "清单 $label 成功")
+                            found = it
+                        },
+                        onFailure = { throwable ->
+                            last = throwable
+                            val failure = (throwable as? UpdateFailureException)?.failure
+                                ?: classify(throwable)
+                            Log.w(
+                                TAG,
+                                "清单 $label 失败 ${failure.id} " +
+                                    "${throwable.javaClass.simpleName}: ${throwable.message}",
+                            )
+                            // 整个设备没网：其余线路不用再等
+                            if (failure == UpdateFailure.NO_NETWORK) remaining = 0
+                        },
+                    )
+                }
+                found
+            }
+            return winner ?: throw (last ?: UpdateFailureException(
+                UpdateFailure.TIMEOUT,
+                SocketTimeoutException("清单在 ${CHECK_DEADLINE_MS}ms 内没有线路可用"),
+            ))
+        } finally {
+            scope.cancel()
+            results.close()
         }
-        Result.failure(
-            reported("check", sources.first(), last ?: IOException("没有可用的更新源")),
-        )
     }
 
     /**
@@ -430,14 +478,20 @@ class UpdateRepository(private val context: Context) {
     private companion object {
         private const val TAG = "BufferUpdate"
         private const val MAX_REDIRECTS = 5
-        private const val CHECK_ATTEMPTS = 1
         private const val ATTEMPTS_PER_SOURCE = 2
         private const val RETRY_DELAY_MS = 700L
         private const val BUFFER_BYTES = 64 * 1024
         private const val RESERVE_BYTES = 8L * 1024L * 1024L
-        private const val CHECK_CONNECT_TIMEOUT_MS = 8_000
-        private const val CHECK_READ_TIMEOUT_MS = 15_000
-        private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 15_000
+
+        /**
+         * 清单是几条线路并发的，单条只要「比最快那条慢」就没价值，
+         * 所以超时给得比下载短：卡住的线路 4s 内连不上、5s 内读不完就让它过去。
+         * 总的 8s 上限兜底，慢网也不至于无限转圈。
+         */
+        private const val CHECK_CONNECT_TIMEOUT_MS = 4_000
+        private const val CHECK_READ_TIMEOUT_MS = 5_000
+        private const val CHECK_DEADLINE_MS = 8_000L
+        private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 8_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000
 
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)

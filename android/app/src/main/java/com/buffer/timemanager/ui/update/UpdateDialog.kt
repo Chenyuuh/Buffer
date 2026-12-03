@@ -77,6 +77,7 @@ fun UpdateDialog(
 
     val title = when {
         state is UpdateState.Checking -> "检查更新"
+        state is UpdateState.UpToDate -> "已是最新"
         // 失败标题按阶段分：检查阶段就失败还说「更新未完成」，听起来像已经下了一半
         state is UpdateState.Failed -> state.stage.failPrefix
         forced -> "必须更新"
@@ -182,7 +183,11 @@ fun UpdateDialog(
                     DialogPrimaryButton(text = "关闭", onClick = onDismiss)
                 }
 
-                // 检查中 / 下载中 / 已是最新都没有按钮：状态本身就说明还得等
+                state is UpdateState.UpToDate -> Box(Modifier.fillMaxWidth()) {
+                    DialogPrimaryButton(text = "好", onClick = onDismiss)
+                }
+
+                // 检查中 / 下载中都没有按钮：状态本身就说明还得等
                 else -> Unit
             }
         },
@@ -192,6 +197,24 @@ fun UpdateDialog(
         }
 
         when (state) {
+            is UpdateState.Checking -> {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "正在同时连接几条更新线路，通常一两秒就有结果。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            is UpdateState.UpToDate -> {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "当前版本 ${BuildConfig.APP_VERSION_NAME} 已是最新，不用更新。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             is UpdateState.Downloading -> {
                 Spacer(Modifier.height(14.dp))
                 DownloadProgress(percent = state.percent, note = state.note)
