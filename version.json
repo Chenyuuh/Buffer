@@ -1,11 +1,13 @@
 {
   "channel": "android-debug",
-  "versionCode": 59,
-  "versionName": "5.0.4",
+  "versionCode": 60,
+  "versionName": "5.0.5",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.4/Buffer-5.0.4.apk",
-  "sha256": "7c36c30d1ebfba1d3da72b65eeab1013f35f7014e07e477835bd093121ecaec6",
-  "sizeBytes": 20606561,
-  "notes": ["feat: 液态按钮排布统一、弹窗静止层与入场、Deepen 切换弹簧，发布 5.0.4 (59)"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.4"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.5/Buffer-5.0.5.apk",
+  "sha256": "9bd7ad87acba6a1f165262d471df68cbea94e4725617898247aafc78b7b2062f",
+  "sizeBytes": 20606557,
+  "notes": [
+    "feat: 弹层更轻、背景固定、Deepen 不闪、全局水波纹、关于 Buffer，发布 5.0.5 (60)"
+  ],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.5"
 }
