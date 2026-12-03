@@ -1,13 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 58,
-  "versionName": "5.0.3",
+  "versionCode": 59,
+  "versionName": "5.0.4",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.3/Buffer-5.0.3.apk",
-  "sha256": "380cbc603d599ef7217253784588c6c65c37ba6a361c6f8dc2e26259e9bbe77b",
-  "sizeBytes": 20590173,
-  "notes": [
-    "feat: 液态按钮与 Q 弹切换动效、交互文字统一成按钮，发布 5.0.3 (58)"
-  ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.3"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.4/Buffer-5.0.4.apk",
+  "sha256": "7c36c30d1ebfba1d3da72b65eeab1013f35f7014e07e477835bd093121ecaec6",
+  "sizeBytes": 20606561,
+  "notes": ["feat: 液态按钮排布统一、弹窗静止层与入场、Deepen 切换弹簧，发布 5.0.4 (59)"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.4"
 }
