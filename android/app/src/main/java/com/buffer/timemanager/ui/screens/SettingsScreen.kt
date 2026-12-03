@@ -67,7 +67,7 @@ import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.captureTapAnchor
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Shield
 import com.buffer.timemanager.ui.update.UpdateState
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +78,7 @@ import androidx.compose.runtime.SideEffect
 import com.buffer.timemanager.io.CrashLog
 
 /**
- * 设置页：外观、新手教程、提醒、更新、数据。
+ * 设置页：外观、专注、提醒、更新、数据、帮助。
  *
  * 第三轮改版的重点是「字要看得清」：
  * - 每组是一块 tintAlpha 0.40 的 InsetGroup（比列表页更实），组标题 15sp 半粗主色。
@@ -91,8 +91,7 @@ fun SettingsScreen(
     container: AppContainer,
     settings: AppSettings,
     anchor: TapAnchor? = null,
-    onReplayOnboarding: () -> Unit,
-    onOpenGuide: () -> Unit = {},
+    onStartTour: () -> Unit,
     /** 点「检查更新」。状态由上层持有，设置页只负责显示。 */
     onCheckUpdate: () -> Unit = {},
     updateState: UpdateState = UpdateState.Idle,
@@ -362,19 +361,11 @@ fun SettingsScreen(
             title = "帮助",
         ) {
             SettingActionRow(
-                icon = Icons.Rounded.MenuBook,
+                icon = Icons.Rounded.AutoAwesome,
                 tint = MaterialTheme.colorScheme.primary,
-                title = "功能手册",
-                subtitle = "每个功能在哪儿、点了会怎样",
-                onClick = onOpenGuide,
-            )
-            InsetDivider()
-            SettingActionRow(
-                icon = Icons.Rounded.ChevronRight,
-                tint = MaterialTheme.colorScheme.secondary,
-                title = "新手教程",
-                subtitle = "九页，从两种日程讲到备份",
-                onClick = onReplayOnboarding,
+                title = "使用引导",
+                subtitle = "压暗屏幕，一步一步指出每个按钮在哪",
+                onClick = onStartTour,
             )
             InsetDivider()
             SettingActionRow(

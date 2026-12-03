@@ -142,8 +142,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
-import com.buffer.timemanager.ui.onboarding.FeatureGuideOverlay
-import com.buffer.timemanager.ui.onboarding.OnboardingOverlay
+import com.buffer.timemanager.ui.tour.TourAnchors
+import com.buffer.timemanager.ui.tour.TourOverlay
+import com.buffer.timemanager.ui.tour.TourStep
+import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.screens.PomodoroScreen
 import com.buffer.timemanager.ui.screens.RecordsScreen
 import kotlin.math.roundToInt
@@ -314,8 +316,49 @@ fun BufferRoot(
     // 长按今日日程 → 这个弹窗问「要不要开始一个番茄钟」
     var pomodoroTarget by remember { mutableStateOf<ExactEvent?>(null) }
     // 新手教程：首次启动自动弹一次；设置页「再看一遍」随时重放
-    var onboarding by rememberSaveable { mutableStateOf(false) }
-    var guideOpen by rememberSaveable { mutableStateOf(false) }
+    var tourIndex by rememberSaveable { mutableIntStateOf(-1) }
+    var tourReady by rememberSaveable { mutableStateOf(false) }
+    val tourSteps = remember {
+        listOf(
+            TourStep(
+                anchor = "home.calendar",
+                title = "日历在这里",
+                body = "点它翻到任意一天，也能回到今天。首页只显示你选中的那一天。",
+            ),
+            TourStep(
+                anchor = "home.exact",
+                title = "精确日程",
+                body = "左边这列是几点做什么。点一下新建，到点只提醒一次。",
+            ),
+            TourStep(
+                anchor = "home.fuzzy",
+                title = "缓冲池",
+                body = "只给一个时间窗口，这周做完都行。水越高越该做，没有「逾期」。",
+            ),
+            TourStep(
+                anchor = "home.todo",
+                title = "随手记",
+                body = "临时想到一句就放这儿，不占时间，也不催你。",
+            ),
+            TourStep(
+                anchor = "tab.bar",
+                title = "四个地方",
+                body = "记录看你做过的事，专注是番茄钟，统计里有小票和周历。",
+            ),
+            TourStep(
+                anchor = "records.filter",
+                title = "记录页",
+                body = "按精确、缓冲、记录筛。右上角的加号可以手动补一笔。",
+                tab = "RECORDS",
+            ),
+            TourStep(
+                anchor = "stats.switch",
+                title = "统计不止一种",
+                body = "右上角这个胶囊在「统计 / 生活小票 / 周历」之间切换。",
+                tab = "STATS",
+            ),
+        )
+    }
 
     // 面包屑/前台服务共用的 context（专注服务要它）
     val context = LocalContext.current
@@ -330,7 +373,11 @@ fun BufferRoot(
 
     // settings 为 null（还没读回来）时不动作，等真实值到了再判断 —— 避免老用户闪一下教程
     LaunchedEffect(settings?.hasSeenOnboarding) {
-        if (settings?.hasSeenOnboarding == false) onboarding = true
+        if (settings?.hasSeenOnboarding == false && tourIndex < 0) {
+            TourAnchors.bounds.clear()
+            tourIndex = 0
+            tourReady = false
+        }
     }
 
     // 启动 1.5s 后静默查一次：等首帧画完再发请求，别和冷启动抢 IO；
@@ -668,6 +715,7 @@ fun BufferRoot(
                         },
                         anchor = anchor,
                         startExpanded = settings?.homeExpandedByDefault == true,
+                        forceExpanded = tourIndex >= 0,
                     )
 
                     Tab.FOCUS -> PomodoroScreen(
@@ -770,8 +818,11 @@ fun BufferRoot(
                                 container = container,
                                 settings = s,
                                 anchor = anchor,
-                                onReplayOnboarding = { onboarding = true },
-                                onOpenGuide = { guideOpen = true },
+                                onStartTour = {
+                                    TourAnchors.bounds.clear()
+                                    tourIndex = 0
+                                    tourReady = false
+                                },
                                 onCheckUpdate = { updateVm.check(manual = true) },
                                 updateState = updateState,
                             )
@@ -823,19 +874,38 @@ fun BufferRoot(
             onDelete = { todo -> scope.launch { repo.deleteTodo(todo) } },
         )
 
-        // 功能手册：逐条列出每个功能在哪、点了会怎样，随时可以关掉
-        FeatureGuideOverlay(visible = guideOpen, onDismiss = { guideOpen = false })
+        // 引导：切到目标页，等界面停稳再亮高亮（否则会先闪一帧没有挖洞的暗屏）
+        LaunchedEffect(tourIndex, stepTabOf(tourSteps, tourIndex)) {
+            val step = tourSteps.getOrNull(tourIndex) ?: return@LaunchedEffect
+            val targetTab = step.tab?.let { name -> Tab.entries.indexOfFirst { it.name == name } } ?: -1
+            if (targetTab >= 0 && targetTab != tabIndex) {
+                tabIndex = targetTab
+                kotlinx.coroutines.delay(280)
+            } else {
+                kotlinx.coroutines.delay(120)
+            }
+            tourReady = true
+        }
 
-        // 新手教程：盖在整个窗口上（含底栏与 FAB）。跳过与「开始使用」都走 onDone。
-        OnboardingOverlay(
-            visible = onboarding,
-            onOpenGuide = {
-                onboarding = false
-                guideOpen = true
+        // 聚光引导：压暗整屏，只亮当前控件
+        TourOverlay(
+            visible = tourIndex in tourSteps.indices && tourReady,
+            steps = tourSteps,
+            index = tourIndex.coerceAtLeast(0),
+            onNext = {
+                if (tourIndex >= tourSteps.lastIndex) {
+                    tourIndex = -1
+                    tourReady = false
+                    settings?.let { scope.launch { store.markOnboardingSeen() } }
+                } else {
+                    tourReady = false
+                    tourIndex += 1
+                }
             },
-            onDone = {
+            onSkip = {
+                tourIndex = -1
+                tourReady = false
                 settings?.let { scope.launch { store.markOnboardingSeen() } }
-                onboarding = false
             },
         )
 
@@ -1240,6 +1310,7 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
     ) {
         Box(
             modifier = Modifier
+                .tourAnchor("tab.bar")
                 .fillMaxWidth()
                 .height(64.dp)
                 .softShadow(barShape, 20.dp)
@@ -1582,3 +1653,8 @@ private fun TodoComposerOverlay(
         }
     }
 }
+
+
+/** 取得这一步要求的 tab 名（用于 LaunchedEffect 的 key，未用可忽略）。 */
+private fun stepTabOf(steps: List<TourStep>, index: Int): String? =
+    steps.getOrNull(index)?.tab

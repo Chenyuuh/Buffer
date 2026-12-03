@@ -117,6 +117,7 @@ import com.buffer.timemanager.ui.components.InsetGroup
 import com.buffer.timemanager.ui.components.InsetRow
 import com.buffer.timemanager.ui.components.SectionHeader
 import com.buffer.timemanager.ui.components.TapAnchor
+import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.components.WaterLevelCard
 import com.buffer.timemanager.ui.components.captureTapAnchor
 import com.buffer.timemanager.ui.components.glassHighlight
@@ -181,6 +182,7 @@ fun TodayScreen(
     onOpenDayLog: (ExactEvent) -> Unit,
     anchor: TapAnchor? = null,
     startExpanded: Boolean = false,
+    forceExpanded: Boolean = false,
 ) {
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
     val ctx = LocalContext.current
@@ -195,6 +197,11 @@ fun TodayScreen(
 
     // ---------------- 两态状态机 ----------------
     var hero by rememberSaveable { mutableStateOf(!startExpanded) }
+
+    // 引导要指出精确/缓冲两栏和随手记，这几样只在展开态里，所以引导期间钉在展开态
+    LaunchedEffect(forceExpanded) {
+        if (forceExpanded) hero = false
+    }
 
     // 数字 morph 的唯一来源：hero 放大 2.6 倍，工作态回到 1 倍。
     // 欠阻尼 0.72 / 380 —— 落回小徽章时收得干脆、末尾带一点回弹。
@@ -313,7 +320,10 @@ fun TodayScreen(
                             Spacer(Modifier.width(10.dp))
                             PoolBadge(count = fuzzies.size, morph = numberMorph)
                             Spacer(Modifier.weight(1f))
-                            CalendarOrb(onClick = onOpenCalendar)
+                            CalendarOrb(
+                                onClick = onOpenCalendar,
+                                modifier = Modifier.tourAnchor("home.calendar"),
+                            )
                         }
 
                         Spacer(Modifier.height(8.dp))
@@ -335,6 +345,7 @@ fun TodayScreen(
                             // 左：精确日程（普通 Column，与右栏同一套滚动容器）
                             HomeColumn(
                                 modifier = Modifier
+                                    .tourAnchor("home.exact")
                                     .weight(leftWeight)
                                     .fillMaxHeight()
                                     .then(
@@ -409,6 +420,7 @@ fun TodayScreen(
                             // 右：缓冲池（同样普通 Column + verticalScroll）
                             HomeColumn(
                                 modifier = Modifier
+                                    .tourAnchor("home.fuzzy")
                                     .weight(1f - leftWeight)
                                     .fillMaxHeight()
                                     .then(
@@ -462,7 +474,9 @@ fun TodayScreen(
                         onDeleteTodo = onDeleteTodo,
                         compact = compactNote,
                         editing = noteEditing,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tourAnchor("home.todo"),
                     )
                 }
             }
@@ -570,7 +584,10 @@ private fun HeroToday(
                     color = cs.onSurfaceVariant.copy(alpha = 0.66f),
                 )
                 Spacer(Modifier.weight(1f))
-                CalendarOrb(onClick = onOpenCalendar)
+                CalendarOrb(
+                    onClick = onOpenCalendar,
+                    modifier = Modifier.tourAnchor("home.calendar"),
+                )
             }
             Spacer(Modifier.height(2.dp))
             Box(
@@ -855,9 +872,9 @@ private fun ScrollCue() {
 
 /** 44dp 圆形玻璃日历按钮。 */
 @Composable
-private fun CalendarOrb(onClick: () -> Unit) {
+private fun CalendarOrb(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(44.dp)
             .tapScale(onClick = onClick)
             .softShadow(CircleShape, 12.dp)

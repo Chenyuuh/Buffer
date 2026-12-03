@@ -56,6 +56,7 @@ import com.buffer.timemanager.domain.overlapsDay
 import com.buffer.timemanager.domain.startMillis
 import com.buffer.timemanager.io.CrashLog
 import com.buffer.timemanager.ui.components.BufferCard
+import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.components.EmptyMark
 import com.buffer.timemanager.ui.components.SectionHeader
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
@@ -119,6 +120,7 @@ fun StatsScreen(
             )
             ModeSwitchButton(
                 next = modes[(modeIndex + 1) % modes.size],
+                modifier = Modifier.tourAnchor("stats.switch"),
                 onClick = {
                     modeIndex = (modeIndex + 1) % modes.size
                 },
@@ -150,11 +152,15 @@ fun StatsScreen(
 }
 
 @Composable
-private fun ModeSwitchButton(next: StatsMode, onClick: () -> Unit) {
+private fun ModeSwitchButton(
+    next: StatsMode,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val dark = LocalIsDarkTheme.current
     val haptics = LocalHapticFeedback.current
     Row(
-        modifier = Modifier
+        modifier = modifier
             .width(104.dp)
             .height(34.dp)
             .clip(CircleShape)

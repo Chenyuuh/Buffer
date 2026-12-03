@@ -61,6 +61,7 @@ import com.buffer.timemanager.domain.effectiveUrgency
 import com.buffer.timemanager.domain.windowText
 import com.buffer.timemanager.ui.components.EmptyMark
 import com.buffer.timemanager.ui.components.PillButton
+import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.components.SectionHeader
 import java.time.LocalDate
 import androidx.compose.runtime.SideEffect
@@ -113,7 +114,10 @@ fun RecordsScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.tourAnchor("records.filter"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     RecordFilter.entries.forEachIndexed { index, item ->
                         PillButton(
                             text = item.label,
