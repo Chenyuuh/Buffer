@@ -84,6 +84,11 @@ fun StatsScreen(
     fuzzies: List<FuzzyEvent>,
     exacts: List<ExactEvent>,
     tags: List<Tag>,
+    hiddenUsageApps: List<String> = emptyList(),
+    todayHiddenUsageApps: List<String> = emptyList(),
+    todayHiddenUsageDay: Long = 0L,
+    onHideUsageApp: (String, Boolean) -> Unit = { _, _ -> },
+    onUnhideUsageApp: (String) -> Unit = {},
     onSaveNote: (ActivityLog, String) -> Unit,
 ) {
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
@@ -123,7 +128,14 @@ fun StatsScreen(
         Box(modifier = Modifier.weight(1f)) {
             when (mode) {
                 StatsMode.OVERVIEW -> OverviewContent(today, logs, fuzzies, exacts, tags)
-                StatsMode.RECEIPT -> LifeReceiptPage(today)
+                StatsMode.RECEIPT -> LifeReceiptPage(
+                    today = today,
+                    hiddenUsageApps = hiddenUsageApps,
+                    todayHiddenUsageApps = todayHiddenUsageApps,
+                    todayHiddenUsageDay = todayHiddenUsageDay,
+                    onHideUsageApp = onHideUsageApp,
+                    onUnhideUsageApp = onUnhideUsageApp,
+                )
                 StatsMode.WEEK -> WeekTimelinePage(
                     today = today,
                     logs = logs,

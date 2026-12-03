@@ -747,6 +747,13 @@ fun BufferRoot(
                         fuzzies = fuzzies,
                         exacts = exacts,
                         tags = tags,
+                        hiddenUsageApps = settings?.hiddenUsageApps.orEmpty(),
+                        todayHiddenUsageApps = settings?.todayHiddenUsageApps.orEmpty(),
+                        todayHiddenUsageDay = settings?.todayHiddenUsageDay ?: 0L,
+                        onHideUsageApp = { pkg, forever ->
+                            scope.launch { store.hideUsageApp(pkg, forever) }
+                        },
+                        onUnhideUsageApp = { pkg -> scope.launch { store.unhideUsageApp(pkg) } },
                         onSaveNote = { log, note ->
                             scope.launch { repo.updateLog(log.copy(note = note)) }
                         },

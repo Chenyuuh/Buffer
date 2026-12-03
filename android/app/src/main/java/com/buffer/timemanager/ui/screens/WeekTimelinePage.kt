@@ -63,6 +63,7 @@ import com.buffer.timemanager.ui.components.BufferTextField
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.sheets.BufferDialog
 import com.buffer.timemanager.ui.sheets.CalendarDialog
+import com.buffer.timemanager.ui.sheets.DialogSecondaryButton
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -441,6 +442,9 @@ private fun DayDetailDialog(
         onDismiss = onDismiss,
         title = "${day.monthDay()} ${day.weekday()}",
         subtitle = if (logs.isEmpty()) "这一天还没有记录" else "点一条记录，可以补一句备注",
+        actions = {
+            DialogSecondaryButton(text = "关闭", onClick = onDismiss)
+        },
     ) {
         Row(
             modifier = Modifier

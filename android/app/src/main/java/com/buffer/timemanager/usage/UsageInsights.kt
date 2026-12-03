@@ -99,8 +99,16 @@ object UsageInsights {
     }
 
     /** 只统计今天 00:00 到现在的前台时长，不做跨天结算。 */
+    /** 应用名称：给小票里的隐藏管理用，包名是最后兜底。 */
+    fun labelOf(context: Context, packageName: String): String {
+        val pm = context.packageManager
+        return runCatching {
+            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+        }.getOrDefault(packageName)
+    }
+
     @Suppress("DEPRECATION")
-    suspend fun loadToday(context: Context): DayUsage = withContext(Dispatchers.IO) {
+    suspend fun loadToday(context: Context, excluded: Set<String> = emptySet()): DayUsage = withContext(Dispatchers.IO) {
         val zone = ZoneId.systemDefault()
         val dayStart = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
         val now = System.currentTimeMillis()
@@ -159,7 +167,9 @@ object UsageInsights {
         }
         close(now)
 
-        val ranked = totals.entries
+        // 被用户藏起来的应用整段剔除：总量、应用数、排行一起减，避免明细和合计对不上
+        val visible = totals.filterKeys { it !in excluded }
+        val ranked = visible.entries
             .filter { it.value >= MIN_APP_MILLIS }
             .sortedByDescending { it.value }
             .take(MAX_APPS)
@@ -186,10 +196,10 @@ object UsageInsights {
             }
 
         DayUsage(
-            totalMinutes = (totals.values.sum() / 60_000L).toInt(),
+            totalMinutes = (visible.values.sum() / 60_000L).toInt(),
             apps = ranked,
             screenOnCount = screenOn,
-            appCount = totals.values.count { it >= MIN_APP_MILLIS },
+            appCount = visible.values.count { it >= MIN_APP_MILLIS },
             longestSessionMinutes = (longest / 60_000L).toInt(),
             firstUseMinute = firstMinute,
             lastUseMinute = if (sessions > 0) lastMinute else null,

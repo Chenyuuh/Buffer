@@ -8,11 +8,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.buffer.timemanager.domain.Clock
 import java.io.IOException
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "buffer_settings")
@@ -34,7 +36,11 @@ data class AppSettings(
     // v3.9.0 专注模式运行态：不改数据库，只存这一轮的绝对结束时刻与来源
     val focusEndAt: Long = 0L,
     val focusTotalSeconds: Long = 0L,
-    val focusPrompt: String = ""
+    val focusPrompt: String = "",
+    // v4.0.9 生活小票：被藏起来的应用（forever 列表 + 只对某一天生效的列表）
+    val hiddenUsageApps: List<String> = emptyList(),
+    val todayHiddenUsageApps: List<String> = emptyList(),
+    val todayHiddenUsageDay: Long = 0L
 )
 
 /**
@@ -93,6 +99,36 @@ class SettingsStore(context: Context) {
 
     suspend fun clearFocusState() = setFocusState(0L, 0L, "")
 
+    // ---------------------------------------------------------------- 生活小票隐藏（v4.0.9 追加）
+
+    /**
+     * 把某个应用从小票里藏掉。forever = false 时只对今天生效，
+     * 第二天自动失效（用日期做配对，旧日期的那份数据读的时候直接当空）。
+     */
+    suspend fun hideUsageApp(packageName: String, forever: Boolean) {
+        val today = Clock.today().toEpochDay()
+        appContext.dataStore.edit { prefs ->
+            if (forever) {
+                prefs[Keys.HIDDEN_APPS] = (prefs[Keys.HIDDEN_APPS] ?: emptySet()) + packageName
+            } else {
+                val previous = if (prefs[Keys.TODAY_HIDDEN_DAY] == today) {
+                    prefs[Keys.TODAY_HIDDEN_APPS] ?: emptySet()
+                } else {
+                    emptySet()
+                }
+                prefs[Keys.TODAY_HIDDEN_APPS] = previous + packageName
+                prefs[Keys.TODAY_HIDDEN_DAY] = today
+            }
+        }
+    }
+
+    suspend fun unhideUsageApp(packageName: String) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.HIDDEN_APPS] = (prefs[Keys.HIDDEN_APPS] ?: emptySet()) - packageName
+            prefs[Keys.TODAY_HIDDEN_APPS] = (prefs[Keys.TODAY_HIDDEN_APPS] ?: emptySet()) - packageName
+        }
+    }
+
     private suspend fun edit(key: Preferences.Key<String>, value: () -> String) {
         appContext.dataStore.edit { prefs -> prefs[key] = value() }
     }
@@ -111,7 +147,10 @@ class SettingsStore(context: Context) {
         pomodoroSoundEnabled = this[Keys.POMO_SOUND]?.toBooleanStrictOrNull() ?: true,
         focusEndAt = this[Keys.FOCUS_END_AT] ?: 0L,
         focusTotalSeconds = this[Keys.FOCUS_TOTAL_SECONDS] ?: 0L,
-        focusPrompt = this[Keys.FOCUS_PROMPT] ?: ""
+        focusPrompt = this[Keys.FOCUS_PROMPT] ?: "",
+        hiddenUsageApps = this[Keys.HIDDEN_APPS]?.toList().orEmpty(),
+        todayHiddenUsageApps = this[Keys.TODAY_HIDDEN_APPS]?.toList().orEmpty(),
+        todayHiddenUsageDay = this[Keys.TODAY_HIDDEN_DAY] ?: 0L
     )
 
     /** 键名是契约，只许追加，不许改名。 */
@@ -134,5 +173,10 @@ class SettingsStore(context: Context) {
         val FOCUS_END_AT = longPreferencesKey("focus_end_at")
         val FOCUS_TOTAL_SECONDS = longPreferencesKey("focus_total_seconds")
         val FOCUS_PROMPT = stringPreferencesKey("focus_prompt")
+
+        // v4.0.9 生活小票：只记录被藏起来的包名，不碰系统里的任何使用数据
+        val HIDDEN_APPS = stringSetPreferencesKey("usage_hidden_apps")
+        val TODAY_HIDDEN_APPS = stringSetPreferencesKey("usage_today_hidden_apps")
+        val TODAY_HIDDEN_DAY = longPreferencesKey("usage_today_hidden_day")
     }
 }

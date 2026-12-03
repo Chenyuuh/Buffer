@@ -53,6 +53,10 @@ import com.buffer.timemanager.domain.durationTextOf
 import com.buffer.timemanager.ui.components.BufferCard
 import com.buffer.timemanager.ui.components.EmptyMark
 import com.buffer.timemanager.ui.components.PillButton
+import com.buffer.timemanager.ui.sheets.BufferDialog
+import com.buffer.timemanager.ui.sheets.DialogPrimaryButton
+import com.buffer.timemanager.ui.sheets.DialogSecondaryButton
+import com.buffer.timemanager.ui.sheets.DialogTextButton
 import com.buffer.timemanager.usage.AppUsage
 import com.buffer.timemanager.usage.DayUsage
 import com.buffer.timemanager.usage.UsageInsights
@@ -66,11 +70,29 @@ import kotlin.math.roundToInt
  * 读不到就老实说读不到，不猜。
  */
 @Composable
-fun LifeReceiptPage(today: LocalDate, modifier: Modifier = Modifier) {
+fun LifeReceiptPage(
+    today: LocalDate,
+    hiddenUsageApps: List<String> = emptyList(),
+    todayHiddenUsageApps: List<String> = emptyList(),
+    todayHiddenUsageDay: Long = 0L,
+    onHideUsageApp: (String, Boolean) -> Unit = { _, _ -> },
+    onUnhideUsageApp: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(UsageInsights.hasAccess(context)) }
     var usage by remember { mutableStateOf<DayUsage?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var hiding by remember { mutableStateOf<AppUsage?>(null) }
+    var managing by remember { mutableStateOf(false) }
+
+    // 只对今天生效的那份隐藏列表，日期对不上就当空——过一晚自动复原
+    val hiddenToday = remember(todayHiddenUsageDay, todayHiddenUsageApps, today) {
+        if (todayHiddenUsageDay == today.toEpochDay()) todayHiddenUsageApps else emptyList()
+    }
+    val excluded = remember(hiddenUsageApps, hiddenToday) {
+        (hiddenUsageApps + hiddenToday).toSet()
+    }
 
     // 从系统设置授权回来时，这一页很可能没被重建，靠 ON_RESUME 重新对一次权限。
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -79,12 +101,12 @@ fun LifeReceiptPage(today: LocalDate, modifier: Modifier = Modifier) {
         if (access) reload++
     }
 
-    LaunchedEffect(granted, reload) {
+    LaunchedEffect(granted, reload, excluded) {
         if (!granted) {
             usage = null
             return@LaunchedEffect
         }
-        usage = UsageInsights.loadToday(context)
+        usage = UsageInsights.loadToday(context, excluded)
     }
 
     Column(
@@ -100,11 +122,44 @@ fun LifeReceiptPage(today: LocalDate, modifier: Modifier = Modifier) {
             val data = usage
             when {
                 data == null -> LoadingCard()
-                data.isEmpty -> EmptyReceiptCard(today)
-                else -> ReceiptCard(today, data, onRefresh = { reload++ })
+                data.isEmpty -> EmptyReceiptCard(today, hiddenCount = excluded.size)
+                else -> ReceiptCard(
+                    today = today,
+                    usage = data,
+                    onRefresh = { reload++ },
+                    onPickApp = { hiding = it },
+                )
+            }
+            if (excluded.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                HiddenAppsHint(count = excluded.size, onManage = { managing = true })
             }
         }
         Spacer(Modifier.height(96.dp))
+    }
+
+    hiding?.let { app ->
+        AppHideDialog(
+            app = app,
+            onHideToday = {
+                onHideUsageApp(app.packageName, false)
+                hiding = null
+            },
+            onHideForever = {
+                onHideUsageApp(app.packageName, true)
+                hiding = null
+            },
+            onDismiss = { hiding = null },
+        )
+    }
+
+    if (managing) {
+        HiddenAppsDialog(
+            forever = hiddenUsageApps,
+            todayOnly = hiddenToday,
+            onRestore = onUnhideUsageApp,
+            onDismiss = { managing = false },
+        )
     }
 }
 
@@ -178,14 +233,14 @@ private fun LoadingCard() {
 }
 
 @Composable
-private fun EmptyReceiptCard(today: LocalDate) {
+private fun EmptyReceiptCard(today: LocalDate, hiddenCount: Int = 0) {
     BufferCard(modifier = Modifier.fillMaxWidth(), contentPadding = 18) {
         ReceiptHead(today, onRefresh = null)
         Spacer(Modifier.height(12.dp))
         DashedDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
         EmptyMark(Icons.AutoMirrored.Rounded.ReceiptLong, widthFraction = 0.5f)
         Text(
-            text = "今天还没读到手机使用记录",
+            text = if (hiddenCount > 0) "今天的使用记录都被你藏起来了" else "今天还没读到手机使用记录",
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -203,7 +258,12 @@ private fun EmptyReceiptCard(today: LocalDate) {
 }
 
 @Composable
-private fun ReceiptCard(today: LocalDate, usage: DayUsage, onRefresh: () -> Unit) {
+private fun ReceiptCard(
+    today: LocalDate,
+    usage: DayUsage,
+    onRefresh: () -> Unit,
+    onPickApp: (AppUsage) -> Unit,
+) {
     val total = usage.totalMinutes.coerceAtLeast(1)
     BufferCard(modifier = Modifier.fillMaxWidth(), contentPadding = 20) {
         ReceiptHead(today, onRefresh = onRefresh)
@@ -263,7 +323,7 @@ private fun ReceiptCard(today: LocalDate, usage: DayUsage, onRefresh: () -> Unit
         )
         Spacer(Modifier.height(2.dp))
         usage.apps.forEach { app ->
-            AppRow(app = app, totalMinutes = total)
+            AppRow(app = app, totalMinutes = total, onClick = { onPickApp(app) })
         }
 
         Spacer(Modifier.height(10.dp))
@@ -393,12 +453,14 @@ private fun ReceiptRow(label: String, value: String) {
 }
 
 @Composable
-private fun AppRow(app: AppUsage, totalMinutes: Int) {
+private fun AppRow(app: AppUsage, totalMinutes: Int, onClick: () -> Unit) {
     val fraction = (app.minutes.toFloat() / totalMinutes.toFloat()).coerceIn(0f, 1f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(app)
@@ -510,4 +572,161 @@ private fun weekdayName(date: LocalDate): String = when (date.dayOfWeek.value) {
     5 -> "周五"
     6 -> "周六"
     else -> "周日"
+}
+
+/**
+ * 点了某个应用之后弹出的选择：今天藏、永久藏，还是算了。
+ * 系统里的使用记录删不掉，这里只是不再把它写进小票——文案里要把这点说清楚。
+ */
+@Composable
+private fun AppHideDialog(
+    app: AppUsage,
+    onHideToday: () -> Unit,
+    onHideForever: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BufferDialog(
+        onDismiss = onDismiss,
+        title = app.label,
+        subtitle = "这条使用记录要怎么处理？",
+        actions = {
+            DialogSecondaryButton(text = "只藏今天", onClick = onHideToday)
+            Spacer(Modifier.height(8.dp))
+            DialogPrimaryButton(text = "永久不显示", onClick = onHideForever)
+            Spacer(Modifier.height(2.dp))
+            DialogTextButton(
+                text = "取消",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onDismiss,
+            )
+        },
+    ) {
+        Text(
+            text = "系统里的使用数据删不掉，Buffer 只是不再把它算进这张小票：总时长、应用数和排行都会一起减掉。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "永久不显示的可以在小票下方的「已隐藏」里恢复。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+        )
+    }
+}
+
+@Composable
+private fun HiddenAppsHint(count: Int, onManage: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onManage)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "已隐藏 $count 个应用",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = "管理",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun HiddenAppsDialog(
+    forever: List<String>,
+    todayOnly: List<String>,
+    onRestore: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    BufferDialog(
+        onDismiss = onDismiss,
+        title = "已隐藏的应用",
+        subtitle = "恢复之后下一次刷新就会重新出现",
+        actions = {
+            DialogTextButton(
+                text = "关闭",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onDismiss,
+            )
+        },
+    ) {
+        if (forever.isEmpty() && todayOnly.isEmpty()) {
+            Text(
+                text = "还没有隐藏任何应用。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (todayOnly.isNotEmpty()) {
+            HiddenSectionTitle("只藏了今天")
+            todayOnly.forEach { pkg ->
+                HiddenAppRow(
+                    label = remember(pkg) { UsageInsights.labelOf(context, pkg) },
+                    scope = "明天自动恢复",
+                    onRestore = { onRestore(pkg) },
+                )
+            }
+        }
+        if (forever.isNotEmpty()) {
+            HiddenSectionTitle("永久不显示")
+            forever.forEach { pkg ->
+                HiddenAppRow(
+                    label = remember(pkg) { UsageInsights.labelOf(context, pkg) },
+                    scope = "不会自动恢复",
+                    onRestore = { onRestore(pkg) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HiddenSectionTitle(text: String) {
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+    )
+    Spacer(Modifier.height(2.dp))
+}
+
+@Composable
+private fun HiddenAppRow(label: String, scope: String, onRestore: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = scope,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            )
+        }
+        DialogTextButton(
+            text = "恢复",
+            color = MaterialTheme.colorScheme.primary,
+            onClick = onRestore,
+        )
+    }
 }
