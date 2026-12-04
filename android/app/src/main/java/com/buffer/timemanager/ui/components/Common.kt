@@ -17,6 +17,7 @@ import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.LiquidGlassPane
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
+import com.buffer.timemanager.ui.liquid.FrostedPanel
 import com.buffer.timemanager.ui.theme.glassFillBrush
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -502,7 +503,20 @@ fun BufferCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
-    // 液态模式走 ui/liquid 自己的卡片，不再把玻璃当皮套在经典卡上。
+    // 液态模式：版式、内边距、状态全不变，只把「实心面」换成 iOS 磨砂玻璃。
+    if (showGlass && LocalUIStyle.current == UIStyle.LIQUID) {
+        FrostedPanel(
+            modifier = modifier.then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier),
+            shape = shape,
+            cornerRadius = 24.dp,
+            tintAlpha = 0.14f,
+            elevation = elevation,
+            onClick = if (onClick != null) ({ onClick.invoke() }) else null,
+        ) {
+            Column(modifier = Modifier.padding(contentPadding.dp)) { content() }
+        }
+        return
+    }
     val surface = if (showGlass) {
         Modifier
             .softShadow(shape, elevation)
@@ -550,6 +564,30 @@ fun InsetGroup(
         if (dark) Color(0xFF232A27).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.62f)
     } else {
         null
+    }
+    if (surface == null && LocalUIStyle.current == UIStyle.LIQUID) {
+        FrostedPanel(
+            modifier = modifier,
+            shape = CardShape,
+            cornerRadius = 24.dp,
+            tintAlpha = tintAlpha.coerceAtMost(0.16f),
+            elevation = 18.dp,
+        ) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                if (title != null) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.2.sp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                    )
+                }
+                content()
+            }
+        }
+        return
     }
     Box(
         modifier = if (surface != null) {

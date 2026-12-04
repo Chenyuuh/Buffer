@@ -60,6 +60,8 @@ fun LiquidGlass(
     shape: Shape = RoundedCornerShape(28.dp),
     cornerRadius: Dp = 28.dp,
     tintAlpha: Float = 0.16f,
+    /** 0 = 完全透明锐利，1 = 厚磨砂。iOS 那种「毛玻璃」取 0.8–1。 */
+    frost: Float = 0.9f,
     elevation: Dp = 16.dp,
     pressable: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -101,6 +103,7 @@ fun LiquidGlass(
                 radiusPx = with(density) { cornerRadius.toPx() },
                 bandPx = with(density) { 26.dp.toPx() },
                 dark = dark,
+                frost = frost,
                 screenW = screenWidth.toFloat(),
                 screenH = screenHeight.toFloat(),
             )
@@ -154,6 +157,33 @@ fun LiquidGlass(
     }
 }
 
+/**
+ * 面：iOS 那种半透明磨砂玻璃。用它替换实心卡片，不动里面任何排版。
+ */
+@Composable
+fun FrostedPanel(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(24.dp),
+    cornerRadius: Dp = 24.dp,
+    tintAlpha: Float = 0.16f,
+    frost: Float = 0.92f,
+    elevation: Dp = 14.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    LiquidGlass(
+        modifier = modifier,
+        shape = shape,
+        cornerRadius = cornerRadius,
+        tintAlpha = tintAlpha,
+        frost = frost,
+        elevation = elevation,
+        pressable = onClick != null,
+        onClick = onClick,
+        content = content,
+    )
+}
+
 @RequiresApi(33)
 private fun buildGlassShader(
     frame: LiquidBackdropFrame,
@@ -162,6 +192,7 @@ private fun buildGlassShader(
     radiusPx: Float,
     bandPx: Float,
     dark: Boolean,
+    frost: Float,
     screenW: Float,
     screenH: Float,
 ): RuntimeShader {
@@ -172,7 +203,10 @@ private fun buildGlassShader(
     shader.setFloatUniform("radius", radiusPx)
     shader.setFloatUniform("band", bandPx.coerceAtLeast(1f))
     shader.setFloatUniform("dark", if (dark) 1f else 0f)
-    shader.setFloatUniform("rimStrength", if (dark) 0.16f else 0.42f)
+    shader.setFloatUniform("rimStrength", if (dark) 0.10f else 0.20f)
+    shader.setFloatUniform("frost", frost.coerceIn(0f, 1f) * 7.5f)
+    shader.setFloatUniform("veil", if (dark) 0.62f else 0.40f)
+    shader.setFloatUniform("saturation", 1.28f)
     val bitmap = frame.image.asAndroidBitmap()
     shader.setInputShader("backdrop", BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
     return shader
@@ -188,6 +222,9 @@ uniform float radius;
 uniform float band;
 uniform float dark;
 uniform float rimStrength;
+uniform float frost;
+uniform float veil;
+uniform float saturation;
 
 float sdRound(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + float2(r);
@@ -210,37 +247,46 @@ half4 main(float2 coord) {
     float dy = sdRound(p + float2(0.0, e), halfSz, radius) - sdRound(p - float2(0.0, e), halfSz, radius);
     float2 n = normalize(float2(dx, dy) + float2(0.0001, 0.0001));
 
-    float pull = 30.0 * peel + 4.0 * smoothstep(0.94, 1.0, edge);
+    // 磨砂玻璃的边缘只做很轻的位移：幅度大了会像塑料壳，不像 iOS 的毛玻璃
+    float pull = 12.0 * peel + 2.0 * smoothstep(0.94, 1.0, edge);
     float2 dir = -n * pull;
 
     float2 uvScale = bitmapSize / max(screenSize, float2(1.0));
     float2 disp = dir * uvScale;
     float2 uv = (origin + coord) * uvScale;
 
-    float3 refr;
-    refr.r = backdrop.eval(uv + disp * 1.07).r;
-    refr.g = backdrop.eval(uv + disp * 1.00).g;
-    refr.b = backdrop.eval(uv + disp * 0.93).b;
+    // 3x3 盒式模糊（在 1/3 缩放过的背景图上，等效半径已经很大），一次 pass 拿到磨砂感
+    float3 sum = float3(0.0);
+    for (int i = -1; i <= 1; i++) {
+        for (int j = -1; j <= 1; j++) {
+            sum += backdrop.eval(uv + disp + float2(float(i), float(j)) * frost).rgb;
+        }
+    }
+    float3 refr = sum / 9.0;
 
-    // 边缘稍微压暗、深处保持透亮，玻璃才有厚度
-    refr *= mix(1.03, 0.90, peel);
+    // 轻微提高饱和度，玻璃后面的颜色更像「透过去」而不是「糊上去」
+    float luma = dot(refr, float3(0.299, 0.587, 0.114));
+    refr = mix(float3(luma), refr, saturation);
 
-    float3 veil = mix(float3(0.99, 0.98, 0.96), float3(0.10, 0.12, 0.13), dark);
-    float veilA = mix(0.05, 0.26, 1.0 - edge);
-    refr = mix(refr, veil, veilA);
+    // 边缘稍暗一点，玻璃有厚度
+    refr *= mix(1.01, 0.94, peel);
+
+    float3 veilColor = mix(float3(0.99, 0.98, 0.96), float3(0.12, 0.14, 0.15), dark);
+    float veilA = mix(veil, veil * 0.55, peel) + 0.10 * smoothstep(0.98, 1.0, edge);
+    refr = mix(refr, veilColor, clamp(veilA, 0.0, 0.92));
 
     // 内缘阴影
-    float inner = smoothstep(band, 0.0, -d - 1.0);
-    refr *= 1.0 - 0.12 * inner;
+    float inner = smoothstep(band * 1.4, 0.0, -d - 1.0);
+    refr *= 1.0 - 0.06 * inner;
 
     // 上沿镜面
-    float gloss = smoothstep(0.5, 1.0, 1.0 - coord.y / sz.y) * 0.12;
+    float gloss = smoothstep(0.5, 1.0, 1.0 - coord.y / sz.y) * 0.08;
     refr += gloss;
 
     // 一圈细高光，朝左上更亮
-    float rimBand = smoothstep(2.4, 0.0, abs(d + 1.2));
+    float rimBand = smoothstep(1.8, 0.0, abs(d + 1.0));
     float light = clamp(dot(n, normalize(float2(-0.55, -0.85))) * 0.5 + 0.5, 0.0, 1.0);
-    refr += rimBand * rimStrength * (0.30 + 0.70 * light);
+    refr += rimBand * rimStrength * (0.35 + 0.65 * light);
 
     return half4(refr * inside, inside);
 }

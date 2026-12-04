@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.UIStyle
 import androidx.compose.ui.unit.sp
 import com.buffer.timemanager.domain.QuickAddParser
 import com.buffer.timemanager.ui.components.BufferTextField
@@ -82,7 +84,10 @@ fun QuickAddOverlay(
         runCatching { focus.requestFocus() }
     }
 
+    // 液态模式：半透明磨砂面（身后整页已经糊过），经典模式保持实心可读。
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val cardColor = if (dark) Color(0xFF20262A) else Color(0xFFFFFCF7)
+    val cardAlpha = if (liquid) 0.62f else 1f
 
     Box(
         modifier = Modifier
@@ -104,7 +109,7 @@ fun QuickAddOverlay(
                     .fillMaxWidth()
                     .shadow(26.dp, RoundedCornerShape(28.dp))
                     .clip(RoundedCornerShape(28.dp))
-                    .background(cardColor)
+                    .background(cardColor.copy(alpha = cardAlpha))
                     .padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
