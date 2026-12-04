@@ -1,13 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 67,
-  "versionName": "5.1.3",
+  "versionCode": 68,
+  "versionName": "5.1.4",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.3/Buffer-5.1.3.apk",
-  "sha256": "f0d21fe03c0fc8ff54c2313bbda89de4de70f0d8b1a9738f6180f685cf64981f",
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.4/Buffer-5.1.4.apk",
+  "sha256": "81f918ab15d1c862bea30a263ead8ab017d1f721c6a9ab1f0356cf1b8dd9d875",
   "sizeBytes": 20672093,
-  "notes": [
-    "style: 弹窗去掉暗背景、12 档背景加饱和、弹窗按钮统一规格，发布 5.1.3 (67)"
-  ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.3"
+  "notes": ["feat: 弹窗按钮统一、切页动效，发布 5.1.4 (68)"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.4"
 }
