@@ -126,8 +126,8 @@ fun BufferDialog(
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val effectiveScrim = when {
         scrimAlpha > 0f -> scrimAlpha
-        // 液态模式：背景会整体收缩 + 糊掉，弹窗自己不再压一层重遮罩，否则像叠了两块玻璃。
-        liquid -> 0.10f
+        // 液态模式：页面内容已经隐去，弹窗直接落在 12 档背景上，不再压任何暗遮罩。
+        liquid -> 0f
         blurSupported -> 0.44f
         else -> 0.55f
     }
@@ -165,7 +165,7 @@ fun BufferDialog(
         ),
     ) {
         // 把 Dialog 窗口铺满整屏，否则 fillMaxSize() 只等于 wrap-content 窗口
-        FullScreenWindow()
+        FullScreenWindow(liquid = liquid)
         // 弹窗活着期间：下层整页模糊 + 所有循环动画停掉，关掉后自动恢复。
         HoldStillness()
 
@@ -262,7 +262,7 @@ fun BufferDialog(
                         boxHeight = coords.size.height.toFloat()
                     },
                 shape = DialogShape,
-                tintAlpha = 0.10f,
+                tintAlpha = 0.20f,
                 // 0.16 + 0.66 ≈ 0.82 的实底：配合根节点模糊，字压在玻璃上不再互相干扰
                 frost = shellFrost,
                 elevation = if (LocalUIStyle.current == UIStyle.LIQUID) 0.dp else 40.dp,
@@ -381,10 +381,13 @@ private fun Modifier.dialogChild(index: Int, shown: Boolean, closing: Boolean): 
 
 /** 把 Dialog 窗口铺满整屏并居中，fillMaxSize 才等于整屏。 */
 @Composable
-private fun FullScreenWindow() {    val view = LocalView.current
+private fun FullScreenWindow(liquid: Boolean = false) {
+    val view = LocalView.current
     if (view.isInEditMode) return
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        // 液态模式连系统窗口那一层默认的 dim 也关掉，只留 12 档背景本来的颜色。
+        if (liquid) window.setDimAmount(0f)
         window.setGravity(Gravity.CENTER)
         window.setLayout(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -570,7 +573,9 @@ fun DialogTextButton(
     onClick: () -> Unit,
 ) {
     // 灰字按钮看起来像「禁用」，统一用页面强调色；深浅只靠填充浓淡区分。
-    val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    // 中性文字按钮用 onSurface 而不是强调色：弹窗落在彩色玻璃上时，
+    // 绿色小字对比度不够，看起来像禁用；黑色/白色正文色最稳。
+    val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     com.buffer.timemanager.ui.components.LiquidTextButton(
         text = text,
         onClick = onClick,

@@ -60,6 +60,8 @@ import com.buffer.timemanager.domain.toLocalDateTime
 import com.buffer.timemanager.domain.weekday
 import com.buffer.timemanager.domain.windowText
 import com.buffer.timemanager.ui.components.InsetGroup
+import com.buffer.timemanager.ui.components.LiquidActionButton
+import com.buffer.timemanager.ui.components.LiquidActionRow
 import com.buffer.timemanager.ui.components.InsetRow
 import com.buffer.timemanager.ui.components.SectionHeader
 import com.buffer.timemanager.ui.components.TapAnchor
@@ -235,24 +237,21 @@ fun FuzzyDetailDialog(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DialogTextButton(
+            Spacer(Modifier.height(10.dp))
+            LiquidActionRow {
+                LiquidActionButton(
                     text = "删除",
-                    color = MaterialTheme.colorScheme.error,
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         onDelete()
                     },
+                    accent = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.weight(1f))
-                DialogTextButton(
+                LiquidActionButton(
                     text = "关闭",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
                 )
             }
         },

@@ -331,8 +331,10 @@ private fun rippleTint(spec: PaintSpec, dark: Boolean): Color =
 private fun vivid(color: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = (hsv[1] * 1.55f).coerceAtMost(1f)
-    hsv[2] = (hsv[2] * 1.05f).coerceAtMost(1f)
+    // 液态模式的壁纸要「透得出来」：饱和度拉满，再把亮度提一点，
+    // 否则玻璃后面是一层灰，怎么调玻璃都显脏。
+    hsv[1] = (hsv[1] * 2.05f).coerceAtMost(1f)
+    hsv[2] = (hsv[2] * 1.12f).coerceAtMost(1f)
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
