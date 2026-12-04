@@ -1,13 +1,13 @@
 {
   "channel": "android-debug",
-  "versionCode": 66,
-  "versionName": "5.1.2",
+  "versionCode": 67,
+  "versionName": "5.1.3",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.2/Buffer-5.1.2.apk",
-  "sha256": "e25f383da4eabf3f2949b289c294240c5f2531eed7bc0f00f0bdf7a8c0144a95",
-  "sizeBytes": 20672097,
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.3/Buffer-5.1.3.apk",
+  "sha256": "f0d21fe03c0fc8ff54c2313bbda89de4de70f0d8b1a9738f6180f685cf64981f",
+  "sizeBytes": 20672093,
   "notes": [
-    "fix: 液态模式弹窗打开时整页隐去、关闭时缓慢恢复，发布 5.1.2 (66)"
+    "style: 弹窗去掉暗背景、12 档背景加饱和、弹窗按钮统一规格，发布 5.1.3 (67)"
   ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.2"
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.3"
 }
