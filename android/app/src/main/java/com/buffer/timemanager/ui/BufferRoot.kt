@@ -14,6 +14,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -531,6 +532,13 @@ fun BufferRoot(
         animationSpec = springOf(damping = 0.78f, stiffness = 280f),
         label = "sceneScale",
     )
+    // 液态模式：弹窗打开时整页内容直接退场（而不是隔着玻璃透字）。
+    // 弹窗背后只留 12 档背景，玻璃里才会是干净的色块；关闭时用更长的时长把页面放回来。
+    val sceneAlpha by animateFloatAsState(
+        targetValue = if (LocalUIStyle.current == UIStyle.LIQUID && overlayOpen) 0f else 1f,
+        animationSpec = tween(if (overlayOpen) 150 else 420, easing = LinearEasing),
+        label = "sceneAlpha",
+    )
     // 回写到 MainActivity 的根节点；离开页面时务必复位，避免模糊残留。
     LaunchedEffect(contentBlur) { overlayFlag?.value = contentBlur }
     // BufferRoot 自己托管的弹层（编辑日程、日历、随手记…）也要把底下的时钟与动画停住。
@@ -606,7 +614,9 @@ fun BufferRoot(
             val imeVisible = WindowInsets.isImeVisible
             // 弹窗打开：底栏不消失，只「退后」—— 失焦 + 缩小，落在遮罩下面
             val barAlpha by animateFloatAsState(
-                targetValue = if (overlayOpen) 0.35f else 1f,
+                targetValue = if (overlayOpen) {
+                    if (LocalUIStyle.current == UIStyle.LIQUID) 0f else 0.35f
+                } else 1f,
                 animationSpec = springOf(damping = 0.8f, stiffness = 380f),
                 label = "barAlpha",
             )
@@ -670,7 +680,9 @@ fun BufferRoot(
                 // 打开选择器时：图标转 45°、整体轻微收缩、阴影抬起 —— 一眼看出「已展开」
                 // 弹层打开：FAB 和底栏一起「退后」——失焦、缩小、轻微虚化，落在 scrim 后面
                 val fabAlpha by animateFloatAsState(
-                    targetValue = if (overlayOpen) 0.35f else 1f,
+                    targetValue = if (overlayOpen) {
+                        if (LocalUIStyle.current == UIStyle.LIQUID) 0f else 0.35f
+                    } else 1f,
                     animationSpec = springOf(damping = 0.8f, stiffness = 380f),
                     label = "fabAlpha",
                 )
@@ -739,6 +751,7 @@ fun BufferRoot(
                 .graphicsLayer {
                     scaleX = sceneScale
                     scaleY = sceneScale
+                    alpha = sceneAlpha
                 }
                 // 弹层打开时把整页内容糊掉（API 31+ 生效，低版本退化为只压暗）。
                 // 专注层是全屏不透明 Dialog，不再需要这里再糊一次。
