@@ -1,11 +1,13 @@
 {
   "channel": "android-debug",
-  "versionCode": 61,
-  "versionName": "5.0.6",
+  "versionCode": 62,
+  "versionName": "5.0.7",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.6/Buffer-5.0.6.apk",
-  "sha256": "c4ec4dcf751d3fd78028594bc3e3c0026e80cb64ad01e1fdb556461d2bbdd4cf",
-  "sizeBytes": 20639329,
-  "notes": ["feat: 双 UI 风格切换与液态玻璃，发布 5.0.6 (61)"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.6"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.7/Buffer-5.0.7.apk",
+  "sha256": "974f6a45634431b4b11907a79d4028afca71cc2586e257e7e46669515b744917",
+  "sizeBytes": 20704861,
+  "notes": [
+    "feat: 液态玻璃独立子系统（窗口采样折射、浮空 dock、新首页），发布 5.0.7 (62)"
+  ],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.7"
 }
