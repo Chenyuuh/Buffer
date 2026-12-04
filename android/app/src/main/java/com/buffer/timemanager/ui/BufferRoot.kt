@@ -524,6 +524,13 @@ fun BufferRoot(
     // 页面里自己开的弹窗（设置里的隐私说明、习惯编辑等）通过 DialogShell 占住 Stillness；
     // 它们同样要把整页糊掉、把背景时钟停掉。
     val contentBlur = overlayOpen || Stillness.active
+    // 液态模式：弹层出现时整页往后收一点，视觉上「退到后面」，和弹窗形成层次；
+    // 经典模式保持原样，不做缩放。
+    val sceneScale by animateFloatAsState(
+        targetValue = if (LocalUIStyle.current == UIStyle.LIQUID && overlayOpen) 0.945f else 1f,
+        animationSpec = springOf(damping = 0.78f, stiffness = 280f),
+        label = "sceneScale",
+    )
     // 回写到 MainActivity 的根节点；离开页面时务必复位，避免模糊残留。
     LaunchedEffect(contentBlur) { overlayFlag?.value = contentBlur }
     // BufferRoot 自己托管的弹层（编辑日程、日历、随手记…）也要把底下的时钟与动画停住。
@@ -729,6 +736,10 @@ fun BufferRoot(
                 .fillMaxSize()
                 .padding(inner)
                 .consumeWindowInsets(inner)
+                .graphicsLayer {
+                    scaleX = sceneScale
+                    scaleY = sceneScale
+                }
                 // 弹层打开时把整页内容糊掉（API 31+ 生效，低版本退化为只压暗）。
                 // 专注层是全屏不透明 Dialog，不再需要这里再糊一次。
                 .glassBlurBehind(

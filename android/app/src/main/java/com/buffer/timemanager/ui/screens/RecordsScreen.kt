@@ -50,6 +50,9 @@ import com.buffer.timemanager.data.FuzzyStatus
 import com.buffer.timemanager.data.Tag
 import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.tapScale
+import com.buffer.timemanager.ui.liquid.LiquidGlass
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.components.captureTapAnchor
 import com.buffer.timemanager.ui.components.rememberEntrancePlayback
 import com.buffer.timemanager.ui.components.staggerEnter
@@ -214,12 +217,9 @@ private fun RecordRowShell(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-    ) {
+    val shape = RoundedCornerShape(20.dp)
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val inner: @Composable () -> Unit = {
         Row {
             Box(
                 modifier = Modifier
@@ -231,6 +231,22 @@ private fun RecordRowShell(
                 content()
             }
         }
+    }
+    if (liquid) {
+        LiquidGlass(
+            modifier = modifier.fillMaxWidth().tapScale(onClick = onClick),
+            shape = shape,
+            cornerRadius = 20.dp,
+            frost = 0.62f,
+            elevation = 0.dp,
+        ) { inner() }
+    } else {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = MaterialTheme.colorScheme.surface,
+        ) { inner() }
     }
 }
 

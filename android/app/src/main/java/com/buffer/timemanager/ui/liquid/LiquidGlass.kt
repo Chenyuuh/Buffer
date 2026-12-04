@@ -131,7 +131,6 @@ fun LiquidGlass(
                 scaleX = scale.value
                 scaleY = scale.value
             }
-            .shadow(elevation, shape, clip = false)
             .clip(shape)
             .onSizeChanged { size = it }
             .onGloballyPositioned { origin = it.positionInWindow() }

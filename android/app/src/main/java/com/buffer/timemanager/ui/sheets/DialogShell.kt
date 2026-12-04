@@ -123,8 +123,11 @@ fun BufferDialog(
     // 遮罩：浅色 32%、深色 55%（深色背景本身很暗，要更重的遮罩才压得住）
     // API 31+ 用根节点实时模糊做隔离，scrim 只需 0.34；31 以下没有模糊，遮罩加重到 0.55。
     val blurSupported = Build.VERSION.SDK_INT >= 31
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val effectiveScrim = when {
         scrimAlpha > 0f -> scrimAlpha
+        // 液态模式：背景会整体收缩 + 糊掉，弹窗自己不再压一层重遮罩，否则像叠了两块玻璃。
+        liquid -> 0.10f
         blurSupported -> 0.44f
         else -> 0.55f
     }
@@ -172,10 +175,12 @@ fun BufferDialog(
             targetValue = when {
                 closing -> 0.96f
                 shown -> 1f
-                else -> 0.92f
+                else -> if (liquid) 0.94f else 0.92f
             },
             animationSpec = if (closing) {
                 tween(150)
+            } else if (liquid) {
+                spring(dampingRatio = 0.66f, stiffness = 360f)
             } else {
                 spring(dampingRatio = 0.74f, stiffness = 320f)
             },
@@ -187,9 +192,11 @@ fun BufferDialog(
             label = "dialogAlpha",
         )
         val rise by animateDpAsState(
-            targetValue = if (shown && !closing) 0.dp else 14.dp,
+            targetValue = if (shown && !closing) 0.dp else if (liquid) 30.dp else 14.dp,
             animationSpec = if (closing) {
                 tween(150)
+            } else if (liquid) {
+                spring(dampingRatio = 0.70f, stiffness = 340f)
             } else {
                 spring(dampingRatio = 0.78f, stiffness = 300f)
             },
@@ -255,10 +262,10 @@ fun BufferDialog(
                         boxHeight = coords.size.height.toFloat()
                     },
                 shape = DialogShape,
-                tintAlpha = 0.16f,
+                tintAlpha = 0.10f,
                 // 0.16 + 0.66 ≈ 0.82 的实底：配合根节点模糊，字压在玻璃上不再互相干扰
                 frost = shellFrost,
-                elevation = 40.dp,
+                elevation = if (LocalUIStyle.current == UIStyle.LIQUID) 0.dp else 40.dp,
                 edgeAlpha = 1.15f,
             ) {
                 // 底部高光：24dp 白色渐变（透明 → 0.10），和顶部 sheen 对称；压在内容下面

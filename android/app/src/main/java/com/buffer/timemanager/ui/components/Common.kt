@@ -351,13 +351,18 @@ fun Modifier.glassHighlight(shape: Shape, strength: Float = 1f): Modifier = bord
 )
 
 /** 卡片投影：几乎看不见的灰，只用来把卡片从背景里托起来。 */
-fun Modifier.softShadow(shape: Shape, elevation: Dp = 18.dp): Modifier = shadow(
-    elevation = elevation,
-    shape = shape,
-    clip = false,
-    ambientColor = ShadowInk.copy(alpha = 0.05f),
-    spotColor = ShadowInk.copy(alpha = 0.09f)
-)
+@Composable
+fun Modifier.softShadow(shape: Shape, elevation: Dp = 18.dp): Modifier {
+    // 液态玻璃靠边缘光线分层，不需要投影；投影还会在玻璃下面留一圈灰边。
+    if (LocalUIStyle.current == UIStyle.LIQUID) return this
+    return shadow(
+        elevation = elevation,
+        shape = shape,
+        clip = false,
+        ambientColor = ShadowInk.copy(alpha = 0.05f),
+        spotColor = ShadowInk.copy(alpha = 0.09f),
+    )
+}
 
 /**
  * 勾选动画：圆环先扫 360°（140ms），再用 PathMeasure 把对勾画出来（160ms），
@@ -562,32 +567,26 @@ fun InsetGroup(
     val surface = if (opaque) {
         // 实心浅块：比弹窗玻璃再亮一档，文字落上去就是「内容层」
         if (LocalUIStyle.current == UIStyle.LIQUID) {
-            if (dark) Color(0xFF232A27).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.18f)
+            if (dark) Color(0xFF232A27).copy(alpha = 0.06f) else Color.White.copy(alpha = 0.05f)
         } else if (dark) Color(0xFF232A27).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.62f)
     } else {
         null
     }
     if (surface == null && LocalUIStyle.current == UIStyle.LIQUID) {
-        FrostedPanel(
-            modifier = modifier,
-            shape = CardShape,
-            cornerRadius = 24.dp,
-            tintAlpha = tintAlpha.coerceAtMost(0.16f),
-            elevation = 18.dp,
-        ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                if (title != null) {
-                    Text(
-                        text = title,
-                        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 2.dp),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.2.sp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                    )
-                }
-                content()
+        // 只有一层玻璃：分组不再套第二块面板，也不再有自己的底色，
+        // 只留标题和行，行与行之间用细线分开。
+        Column(modifier = modifier.padding(vertical = 2.dp)) {
+            if (title != null) {
+                Text(
+                    text = title,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.3.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                )
             }
+            content()
         }
         return
     }
@@ -851,8 +850,10 @@ fun BufferTextField(
     focusRequester: FocusRequester? = null,
 ) {
     val dark = LocalIsDarkTheme.current
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val fill = when {
         isError -> MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+        liquid -> Color.White.copy(alpha = if (dark) 0.05f else 0.08f)
         dark -> Color.White.copy(alpha = 0.10f)
         else -> Color.White.copy(alpha = 0.42f)
     }
