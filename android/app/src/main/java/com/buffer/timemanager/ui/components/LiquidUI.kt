@@ -2,6 +2,7 @@ package com.buffer.timemanager.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -55,7 +58,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.UIStyle
 import kotlinx.coroutines.launch
 
 /**
@@ -70,6 +76,7 @@ fun Modifier.liquidPress(
     scale: Float = 0.90f,
 ): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val factor = remember { Animatable(1f) }
     var hasPressed by remember { mutableStateOf(false) }
     LaunchedEffect(pressed) {
@@ -77,16 +84,19 @@ fun Modifier.liquidPress(
             hasPressed = true
             factor.animateTo(scale, spring(dampingRatio = 0.58f, stiffness = 720f))
         } else if (hasPressed) {
-            // 松手先冲过 1 一点再落回：这就是「过冲 → 放大 → 回弹」
-            factor.animateTo(1.045f, tween(90))
-            factor.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 420f))
+            if (liquid) {
+                factor.animateTo(1f, spring(dampingRatio = 0.53f, stiffness = 580f))
+            } else {
+                factor.animateTo(1.045f, tween(90))
+                factor.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 420f))
+            }
             hasPressed = false
         }
     }
     return this.graphicsLayer {
         val s = factor.value
         scaleX = s
-        scaleY = s
+        scaleY = if (liquid) 1f + (s - 1f) * 0.62f else s
     }
 }
 
@@ -135,6 +145,20 @@ fun LiquidTextButton(
     )
     val shape = CircleShape
     val label = if (filled) MaterialTheme.colorScheme.onPrimary else tint
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val highlight = remember(liquid, dark, filled, enabled) {
+        val alpha = when {
+            !enabled && liquid -> 0.04f
+            filled -> if (liquid) 0.25f else 0.34f
+            dark -> 0.10f
+            liquid -> 0.18f
+            else -> 0.30f
+        }
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = alpha),
+            (if (liquid) 0.30f else 0.62f) to Color.Transparent,
+        )
+    }
 
     Row(
         modifier = modifier
@@ -142,24 +166,13 @@ fun LiquidTextButton(
             .liquidPress(interaction)
             .clip(shape)
             .background(wash)
-            .drawBehind {
-                // 顶部内高光：一条从白到透明的窄弧，模拟玻璃边缘被光扫到，
-                // 不画整圈描边，所以小按钮上也不会出现一条突兀的线。
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            if (filled) Color.White.copy(alpha = 0.34f)
-                            else Color.White.copy(alpha = if (dark) 0.10f else 0.30f),
-                            Color.Transparent,
-                        ),
-                        endY = size.height * 0.62f,
-                    ),
-                )
-            }
+            .drawBehind { drawRect(highlight) }
+            .then(if (liquid && enabled) Modifier.pressGlow(shape) else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
+                role = Role.Button,
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -180,6 +193,27 @@ fun LiquidTextButton(
             maxLines = 1,
         )
     }
+}
+
+@Composable
+fun LiquidIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (LocalUIStyle.current != UIStyle.LIQUID) {
+        IconButton(onClick = onClick, modifier = modifier, content = content)
+        return
+    }
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .liquidPress(interaction, scale = 0.93f)
+            .liquidMaterial(CircleShape, opacity = 0.46f, elevation = 0.dp)
+            .pressGlow(CircleShape)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /**
@@ -267,8 +301,10 @@ private data class TapWave(val at: Offset, val progress: Animatable<Float, andro
 fun Modifier.liquidTapRipple(accent: Color = MaterialTheme.colorScheme.primary): Modifier = composed {
     val scope = rememberCoroutineScope()
     val waves = remember { mutableStateListOf<TapWave>() }
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val dark = LocalIsDarkTheme.current
     this
-        .pointerInput(Unit) {
+        .pointerInput(liquid) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -277,7 +313,8 @@ fun Modifier.liquidTapRipple(accent: Color = MaterialTheme.colorScheme.primary):
                         waves.add(wave)
                         if (waves.size > 6) waves.removeAt(0)
                         scope.launch {
-                            wave.progress.animateTo(1f, tween(560))
+                            val timing = if (liquid) tween<Float>(690, easing = LinearEasing) else tween<Float>(560)
+                            wave.progress.animateTo(1f, timing)
                             waves.remove(wave)
                         }
                     }
@@ -288,6 +325,27 @@ fun Modifier.liquidTapRipple(accent: Color = MaterialTheme.colorScheme.primary):
             drawContent()
             waves.forEach { wave ->
                 val p = wave.progress.value
+                if (liquid) {
+                    for (ring in 0..1) {
+                        val t = (p - ring * 0.22f) / (1f - ring * 0.22f)
+                        if (t <= 0f || t >= 1f) continue
+                        val fade = (t / 0.13f).coerceAtMost(1f) * (1f - t) * (1f - t)
+                        val radius = (8f + 84f * t * (2f - t)).dp.toPx()
+                        drawCircle(
+                            color = accent.copy(alpha = fade * 0.29f),
+                            radius = radius,
+                            center = wave.at,
+                            style = Stroke(width = (3.4f - t * 1.8f).dp.toPx()),
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = fade * if (dark) 0.41f else 0.58f),
+                            radius = radius - 1.dp.toPx(),
+                            center = wave.at,
+                            style = Stroke(width = 0.9.dp.toPx()),
+                        )
+                    }
+                    return@forEach
+                }
                 val r = 16.dp.toPx() + 74.dp.toPx() * p
                 drawCircle(
                     color = accent.copy(alpha = 0.20f * (1f - p)),

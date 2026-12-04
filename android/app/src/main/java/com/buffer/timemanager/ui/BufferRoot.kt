@@ -1,5 +1,7 @@
 package com.buffer.timemanager.ui
 
+import android.os.Build
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +10,8 @@ import androidx.compose.ui.unit.IntOffset
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.UIStyle
+import com.buffer.timemanager.ui.liquid.LiquidGlass
+import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -27,6 +31,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
@@ -132,6 +138,7 @@ import com.buffer.timemanager.ui.components.captureTapAnchor
 import com.buffer.timemanager.ui.components.InsetGroup
 import com.buffer.timemanager.ui.components.InsetRow
 import com.buffer.timemanager.ui.components.liquidTapRipple
+import com.buffer.timemanager.ui.components.pressGlow
 import com.buffer.timemanager.ui.components.glassHighlight
 import com.buffer.timemanager.ui.components.softShadow
 import com.buffer.timemanager.ui.components.tapScale
@@ -147,7 +154,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
@@ -175,6 +181,7 @@ import com.buffer.timemanager.ui.sheets.FuzzyDetailDialog
 import com.buffer.timemanager.ui.sheets.FuzzyEditorDialog
 import com.buffer.timemanager.ui.sheets.LogDialog
 import com.buffer.timemanager.ui.sheets.QuickAddOverlay
+import com.buffer.timemanager.ui.theme.Effects
 import com.buffer.timemanager.ui.theme.Motion
 import com.buffer.timemanager.ui.theme.Stillness
 import com.buffer.timemanager.ui.theme.glassEdge
@@ -520,7 +527,7 @@ fun BufferRoot(
         derivedStateOf {
             showAddChooser || showCalendar || dayDetail != null || detail != null ||
                 exactForm != null || fuzzyForm != null || logForm != null ||
-                updateDialogVisible || quickAddOpen
+                updateDialogVisible || quickAddOpen || todoComposer
         }
     }
     // 页面里自己开的弹窗（设置里的隐私说明、习惯编辑等）通过 DialogShell 占住 Stillness；
@@ -533,11 +540,10 @@ fun BufferRoot(
         animationSpec = springOf(damping = 0.78f, stiffness = 280f),
         label = "sceneScale",
     )
-    // 液态模式：弹窗打开时整页内容直接退场（而不是隔着玻璃透字）。
-    // 弹窗背后只留 12 档背景，玻璃里才会是干净的色块；关闭时用更长的时长把页面放回来。
+    // 玻璃后保留页面轮廓，固定半径模糊配合短淡入，避免正文瞬间抽走。
     val sceneAlpha by animateFloatAsState(
-        targetValue = if (LocalUIStyle.current == UIStyle.LIQUID && overlayOpen) 0f else 1f,
-        animationSpec = tween(if (overlayOpen) 150 else 420, easing = LinearEasing),
+        targetValue = if (LocalUIStyle.current == UIStyle.LIQUID && contentBlur) 0.62f else 1f,
+        animationSpec = tween(if (contentBlur) 190 else 240, easing = LinearEasing),
         label = "sceneAlpha",
     )
     // 回写到 MainActivity 的根节点；离开页面时务必复位，避免模糊残留。
@@ -602,7 +608,7 @@ fun BufferRoot(
 
     // 教程必须盖住底栏与 FAB，所以它是 Scaffold 的兄弟节点、且排在它后面
     // 水波纹挂在这一层：在内容模糊之上、弹层之下。
-    Box(Modifier.fillMaxSize().liquidTapRipple()) {
+    Box(Modifier.fillMaxSize().then(if (contentBlur) Modifier else Modifier.liquidTapRipple())) {
     Scaffold(
         modifier = Modifier.fillMaxSize().windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -708,7 +714,7 @@ fun BufferRoot(
                     animationSpec = springOf(damping = 0.78f, stiffness = 380f),
                     label = "fabElevation",
                 )
-                // 和底栏同一套「浮层」修饰：同半径虚化 + 同弹簧失焦/缩小
+                // 底栏与浮动按钮随弹层退到背景。
                 Box(
                     modifier = Modifier
                         .glassBlurBehind(overlayOpen, radiusDp = 10f)
@@ -726,7 +732,8 @@ fun BufferRoot(
                                 scaleX = fabScale
                                 scaleY = fabScale
                             }
-                            .shadow(elevation = fabElevation, shape = CircleShape, clip = false),
+                            .shadow(elevation = fabElevation, shape = CircleShape, clip = false)
+                            .then(if (LocalUIStyle.current == UIStyle.LIQUID) Modifier.pressGlow(CircleShape) else Modifier),
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -1465,6 +1472,16 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
     val surface = MaterialTheme.colorScheme.surface
     val primary = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.onSurfaceVariant
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val material = if (liquid) {
+        Modifier.liquidMaterial(barShape, opacity = 0.70f, elevation = 12.dp)
+    } else {
+        Modifier.softShadow(barShape, 20.dp)
+            .clip(barShape)
+            .background(glassFillBrush(0.34f, dark, surface))
+            .glassSheen(dark)
+            .glassEdge(shape = barShape, edgeAlpha = 0.85f)
+    }
 
     Box(
         modifier = Modifier
@@ -1476,11 +1493,7 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                 .tourAnchor("tab.bar")
                 .fillMaxWidth()
                 .height(64.dp)
-                .softShadow(barShape, 20.dp)
-                .clip(barShape)
-                .background(glassFillBrush(0.34f, dark, surface))
-                .glassSheen(dark)
-                .glassEdge(shape = barShape, edgeAlpha = 0.85f)
+                .then(material)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val cell = maxWidth / Tab.entries.size
@@ -1502,9 +1515,9 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                         return@LaunchedEffect
                     }
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    stretch.snapTo(0f)
+                    if (!liquid) stretch.snapTo(0f)
                     stretch.animateTo(
-                        targetValue = 0.26f,
+                        targetValue = if (liquid) 0.14f else 0.26f,
                         animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
                     )
                     stretch.animateTo(
@@ -1538,27 +1551,47 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                         ),
                 )
 
-                LiquidGlassSurface(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = pillX.roundToPx(),
-                                y = ((64.dp - pillHeight) / 2f).roundToPx(),
+                val pillShape = RoundedCornerShape(29.dp)
+                val pillModifier = Modifier
+                    .offset {
+                        IntOffset(
+                            x = pillX.roundToPx(),
+                            y = ((64.dp - pillHeight) / 2f).roundToPx(),
+                        )
+                    }
+                    .width(cell)
+                    .height(pillHeight)
+                    .graphicsLayer {
+                        scaleX = 1f + stretch.value
+                        scaleY = 1f - stretch.value * 0.22f
+                    }
+                if (liquid) {
+                    LiquidGlass(
+                        modifier = pillModifier.clip(pillShape).drawWithCache {
+                            val gleam = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.White, Color.Transparent),
                             )
-                        }
-                        .width(cell)
-                        .height(pillHeight)
-                        .graphicsLayer {
-                            scaleX = 1f + stretch.value
-                            scaleY = 1f - stretch.value * 0.22f
+                            onDrawWithContent {
+                                drawContent()
+                                val amount = stretch.value.coerceIn(0f, 0.14f) / 0.14f
+                                if (amount > 0.01f) drawRect(gleam, alpha = amount * 0.23f)
+                            }
                         },
-                    shape = RoundedCornerShape(29.dp),
-                    tint = if (dark) Color(0xFF2A3430) else Color.White,
-                    tintAlpha = if (dark) 0.20f else 0.30f,
-                    elevation = 8.dp,
-                    glow = primary,
-                    edgeAlpha = 0.9f,
-                ) {}
+                        shape = pillShape,
+                        tintAlpha = if (dark) 0.72f else 0.86f,
+                        frost = 0.55f,
+                    ) {}
+                } else {
+                    LiquidGlassSurface(
+                        modifier = pillModifier,
+                        shape = pillShape,
+                        tint = if (dark) Color(0xFF2A3430) else Color.White,
+                        tintAlpha = if (dark) 0.20f else 0.30f,
+                        elevation = 8.dp,
+                        glow = primary,
+                        edgeAlpha = 0.9f,
+                    ) {}
+                }
 
                 Row(modifier = Modifier.fillMaxSize()) {
                     Tab.entries.forEachIndexed { index, item ->
@@ -1623,21 +1656,22 @@ private fun TabEntrance(tabIndex: Int, content: @Composable () -> Unit) {
     var lastTab by remember { mutableIntStateOf(tabIndex) }
     val direction = remember { mutableIntStateOf(1) }
     val progress = remember { Animatable(0f) }
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
     LaunchedEffect(tabIndex) {
         direction.intValue = if (tabIndex >= lastTab) 1 else -1
         lastTab = tabIndex
         progress.snapTo(0f)
-        progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 420f))
+        progress.animateTo(1f, spring(dampingRatio = if (liquid) 0.85f else 0.72f, stiffness = 420f))
     }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                val p = progress.value
+                val p = if (liquid) progress.value.coerceIn(0f, 1f) else progress.value
                 alpha = (p * 1.7f).coerceAtMost(1f)
                 scaleX = 0.985f + 0.015f * p
                 scaleY = 0.985f + 0.015f * p
-                translationX = direction.intValue * (1f - p) * 26.dp.toPx()
+                translationX = direction.intValue * (1f - p) * (if (liquid) 17.dp else 26.dp).toPx()
                 translationY = (1f - p) * 4.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0.55f)
             },
@@ -1673,8 +1707,14 @@ private fun TodoComposerOverlay(
         onDismiss()
     }
 
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val dark = LocalIsDarkTheme.current
+    val entry = remember { Animatable(if (liquid) 0f else 1f) }
     BackHandler(enabled = visible) { close() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        entry.animateTo(1f, tween(210, easing = Motion.standard))
+    }
 
     // 收键盘就收起这张卡：以前收起键盘卡片还留着，和首页那张随手记叠成两份。
     // 先等键盘真的出现过一次再监听，否则刚弹出、键盘还没起来的这一帧会被误判成「收掉了」。
@@ -1688,11 +1728,24 @@ private fun TodoComposerOverlay(
         }
     }
 
+    val shape = RoundedCornerShape(28.dp)
+    val material = if (liquid) {
+        Modifier.liquidMaterial(
+            shape,
+            opacity = if (Effects.glassBlurEnabled && Build.VERSION.SDK_INT >= 31) 0.85f else 0.96f,
+            elevation = 16.dp,
+        )
+    } else {
+        Modifier.shadow(22.dp, shape).clip(shape)
+            .background(if (dark) Color(0xFF20262A) else Color(0xFFFFFCF7))
+    }
     Box(Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.16f))
+                .drawBehind {
+                    drawRect(Color.Black.copy(alpha = (if (liquid && dark) 0.23f else 0.16f) * entry.value))
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1703,22 +1756,19 @@ private fun TodoComposerOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom))
-                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 10.dp),
         ) {
-            // 这里不用玻璃：背景里的字会透过卡片，正好干扰输入行。
-            // 一块实心卡，输入的时候只看见要记的那句话。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(elevation = 22.dp, shape = RoundedCornerShape(28.dp))
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(
-                        (if (LocalIsDarkTheme.current) Color(0xFF20262A) else Color(0xFFFFFCF7))
-                            .copy(alpha = if (LocalUIStyle.current == UIStyle.LIQUID) 0.62f else 1f),
-                    )
+                    .graphicsLayer {
+                        val progress = entry.value
+                        alpha = progress
+                        translationY = 12.dp.toPx() * (1f - progress)
+                    }
+                    .then(material)
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

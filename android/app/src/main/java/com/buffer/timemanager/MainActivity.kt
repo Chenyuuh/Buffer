@@ -29,7 +29,9 @@ import com.buffer.timemanager.ui.theme.BufferTheme
 import com.buffer.timemanager.ui.theme.uiStyleOf
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import androidx.compose.runtime.CompositionLocalProvider
+import com.buffer.timemanager.ui.theme.Effects
 import com.buffer.timemanager.ui.theme.PaintBackdrop
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.liquid.LiquidBackdropHost
 import com.buffer.timemanager.ui.liquid.LocalGlassOpacity
 import com.buffer.timemanager.ui.theme.WaterTaps
@@ -105,11 +107,12 @@ class MainActivity : ComponentActivity() {
                 // 背景挂在 setContent 的根节点：整个 App 共用一层 PaintBackdrop，
                 // 时段在它内部按 60 秒重算、smoothstep 交叉，页面本身一律透明。
                 val taps = remember { WaterTaps() }
+                val style = uiStyleOf(settings?.uiStyle)
                 // 弹层状态由 BufferRoot 回写：整个根节点（背景 + 内容）一起模糊，
                 // Dialog 在独立 window 里，不会被糊到。
                 val overlayOpen = remember { mutableStateOf(false) }
                 val blurRadius by animateDpAsState(
-                    targetValue = if (overlayOpen.value) 10.dp else 0.dp,
+                    targetValue = if (overlayOpen.value && style != UIStyle.LIQUID) 10.dp else 0.dp,
                     animationSpec = tween(140),
                     label = "bgBlur",
                 )
@@ -120,9 +123,9 @@ class MainActivity : ComponentActivity() {
                         Modifier
                             .fillMaxSize()
                             .then(
-                                if (Build.VERSION.SDK_INT >= 31) {
+                                if (Build.VERSION.SDK_INT >= 31 && Effects.glassBlurEnabled) {
                                     Modifier.blur(
-                                        blurRadius,
+                                        if (style == UIStyle.LIQUID && overlayOpen.value) 10.dp else blurRadius,
                                         edgeTreatment = BlurredEdgeTreatment.Unbounded,
                                     )
                                 } else {
@@ -136,7 +139,8 @@ class MainActivity : ComponentActivity() {
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .pointerInput(Unit) {
+                            .pointerInput(style) {
+                                if (style == UIStyle.LIQUID) return@pointerInput
                                 awaitPointerEventScope {
                                     while (true) {
                                         val event = awaitPointerEvent(PointerEventPass.Main)
@@ -148,7 +152,7 @@ class MainActivity : ComponentActivity() {
                             }
                     ) {
                         CompositionLocalProvider(
-                            LocalUIStyle provides uiStyleOf(settings?.uiStyle),
+                            LocalUIStyle provides style,
                             LocalGlassOpacity provides (settings?.glassOpacity ?: 0.82f),
                         ) {
                             BufferTheme(darkTheme = dark) {

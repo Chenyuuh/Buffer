@@ -72,6 +72,7 @@ import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.DialogShape
 import com.buffer.timemanager.ui.theme.glassEdge
+import com.buffer.timemanager.ui.theme.Effects
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import com.buffer.timemanager.ui.theme.Motion
 import com.buffer.timemanager.ui.theme.PillShape
@@ -123,12 +124,11 @@ fun BufferDialog(
     val maxHeight = minOf((screenHeight * 0.86f).dp, 640.dp)
     // 遮罩：浅色 32%、深色 55%（深色背景本身很暗，要更重的遮罩才压得住）
     // API 31+ 用根节点实时模糊做隔离，scrim 只需 0.34；31 以下没有模糊，遮罩加重到 0.55。
-    val blurSupported = Build.VERSION.SDK_INT >= 31
+    val blurSupported = Build.VERSION.SDK_INT >= 31 && Effects.glassBlurEnabled
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val effectiveScrim = when {
         scrimAlpha > 0f -> scrimAlpha
-        // 液态模式：页面内容已经隐去，弹窗直接落在 12 档背景上，不再压任何暗遮罩。
-        liquid -> 0f
+        liquid -> if (blurSupported) 0.14f else 0.32f
         blurSupported -> 0.44f
         else -> 0.55f
     }
@@ -176,12 +176,12 @@ fun BufferDialog(
             targetValue = when {
                 closing -> 0.96f
                 shown -> 1f
-                else -> if (liquid) 0.94f else 0.92f
+                else -> if (liquid) 0.96f else 0.92f
             },
             animationSpec = if (closing) {
                 tween(150)
             } else if (liquid) {
-                spring(dampingRatio = 0.66f, stiffness = 360f)
+                spring(dampingRatio = 0.84f, stiffness = 350f)
             } else {
                 spring(dampingRatio = 0.74f, stiffness = 320f)
             },
@@ -189,15 +189,18 @@ fun BufferDialog(
         )
         val fade by animateFloatAsState(
             targetValue = if (closing || !shown) 0f else 1f,
-            animationSpec = tween(if (closing) 150 else 280),
+            animationSpec = tween(when {
+                liquid && closing -> 120
+                closing -> 150
+                liquid -> 210
+                else -> 280
+            }),
             label = "dialogAlpha",
         )
         val rise by animateDpAsState(
-            targetValue = if (shown && !closing) 0.dp else if (liquid) 30.dp else 14.dp,
+            targetValue = if (liquid || (shown && !closing)) 0.dp else 14.dp,
             animationSpec = if (closing) {
                 tween(150)
-            } else if (liquid) {
-                spring(dampingRatio = 0.70f, stiffness = 340f)
             } else {
                 spring(dampingRatio = 0.78f, stiffness = 300f)
             },
@@ -243,18 +246,11 @@ fun BufferDialog(
                     .padding(top = 24.dp, bottom = 28.dp),
                 contentAlignment = Alignment.Center,
             ) {
-            LiquidGlassSurface(
+            Box(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .heightIn(max = maxHeight)
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(originX, originY)
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = fade
-                        translationY = rise.toPx()
-                    }
                     .onGloballyPositioned { coords ->
                         val pos = coords.positionInWindow()
                         boxLeft = pos.x
@@ -262,15 +258,22 @@ fun BufferDialog(
                         boxWidth = coords.size.width.toFloat()
                         boxHeight = coords.size.height.toFloat()
                     },
+            ) {
+            LiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                    transformOrigin = TransformOrigin(originX, originY)
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = fade
+                    translationY = if (liquid) 10.dp.toPx() * (1f - fade) else rise.toPx()
+                },
                 shape = DialogShape,
                 tintAlpha = 0.20f,
-                // 0.16 + 0.66 ≈ 0.82 的实底：配合根节点模糊，字压在玻璃上不再互相干扰
                 frost = shellFrost,
-                elevation = if (LocalUIStyle.current == UIStyle.LIQUID) 0.dp else 40.dp,
+                elevation = if (liquid) 16.dp else 40.dp,
                 edgeAlpha = 1.15f,
             ) {
-                // 底部高光：24dp 白色渐变（透明 → 0.10），和顶部 sheen 对称；压在内容下面
-                Box(
+                if (!liquid) Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -337,6 +340,7 @@ fun BufferDialog(
                         Spacer(Modifier.height(18.dp))
                     }
                 }
+            }
             }
             }
         }

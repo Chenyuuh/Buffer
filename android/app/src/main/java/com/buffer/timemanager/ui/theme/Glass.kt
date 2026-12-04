@@ -1,7 +1,7 @@
 package com.buffer.timemanager.ui.theme
 
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
-import com.buffer.timemanager.ui.liquid.FrostedPanel
+import com.buffer.timemanager.ui.liquid.liquidMaterial
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -322,15 +322,16 @@ fun LiquidGlassSurface(
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = LocalIsDarkTheme.current
-    // 液态模式：只换材质，不换布局——同一块面板改成 iOS 磨砂玻璃。
     if (LocalUIStyle.current == UIStyle.LIQUID) {
-        FrostedPanel(
-            modifier = modifier,
-            shape = shape,
-            cornerRadius = 26.dp,
-            tintAlpha = (tintAlpha + frost).coerceIn(0f, 0.6f),
-            elevation = elevation,
-        ) { content() }
+        Box(
+            modifier = modifier.liquidMaterial(
+                shape,
+                opacity = (tintAlpha + frost).coerceIn(0.34f, 0.96f),
+                elevation = minOf(elevation, 16.dp),
+                edgeAlpha = edgeAlpha,
+            ),
+            content = content,
+        )
         return
     }
     val fillAlpha = (tintAlpha + frost).coerceIn(0f, 0.96f)

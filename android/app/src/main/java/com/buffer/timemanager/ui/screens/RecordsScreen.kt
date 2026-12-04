@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.buffer.timemanager.ui.components.LiquidIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,7 +50,7 @@ import com.buffer.timemanager.data.FuzzyStatus
 import com.buffer.timemanager.data.Tag
 import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.tapScale
-import com.buffer.timemanager.ui.liquid.LiquidGlass
+import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.components.captureTapAnchor
@@ -233,12 +233,10 @@ private fun RecordRowShell(
         }
     }
     if (liquid) {
-        LiquidGlass(
-            modifier = modifier.fillMaxWidth().tapScale(onClick = onClick),
-            shape = shape,
-            cornerRadius = 20.dp,
-            frost = 0.62f,
-            elevation = 0.dp,
+        Box(
+            modifier = modifier.fillMaxWidth()
+                .tapScale(onClick = onClick)
+                .liquidMaterial(shape, opacity = 0.38f, elevation = 0.dp, edgeAlpha = 0.58f),
         ) { inner() }
     } else {
         Surface(
@@ -483,7 +481,7 @@ private fun RecordLogRow(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            IconButton(
+            LiquidIconButton(
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDelete()

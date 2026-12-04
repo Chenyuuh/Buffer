@@ -17,7 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.buffer.timemanager.ui.components.LiquidIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -109,7 +109,7 @@ private fun MonthSwitcher(month: YearMonth, onPrev: () -> Unit, onNext: () -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        IconButton(onClick = onPrev, modifier = Modifier.size(32.dp)) {
+        LiquidIconButton(onClick = onPrev, modifier = Modifier.size(32.dp)) {
             Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
@@ -118,7 +118,7 @@ private fun MonthSwitcher(month: YearMonth, onPrev: () -> Unit, onNext: () -> Un
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
+        LiquidIconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
             Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

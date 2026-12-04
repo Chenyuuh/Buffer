@@ -5,19 +5,13 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -44,10 +37,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.buffer.timemanager.ui.theme.Effects
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.glassEdge
 import kotlin.math.min
-import kotlinx.coroutines.launch
 
 /**
  * 玻璃的浓淡。设置里的滑块写它，弹窗、卡片、底栏一起跟着变。
@@ -72,9 +65,6 @@ fun LiquidGlass(
     tintAlpha: Float = 0.16f,
     /** 0 = 完全透明锐利，1 = 厚磨砂。iOS 那种「毛玻璃」取 0.8–1。 */
     frost: Float = 0.9f,
-    elevation: Dp = 16.dp,
-    pressable: Boolean = false,
-    onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
@@ -88,24 +78,12 @@ fun LiquidGlass(
         ?: (configuration.screenWidthDp * densityScale).toInt()
     val screenHeight = view.height.takeIf { it > 0 }
         ?: (configuration.screenHeightDp * densityScale).toInt()
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
 
     var size by remember { mutableStateOf(IntSize.Zero) }
     var origin by remember { mutableStateOf(Offset.Zero) }
 
-    val scale = remember { Animatable(1f) }
-    LaunchedEffect(pressed) {
-        if (pressed) {
-            scale.animateTo(0.945f, spring(dampingRatio = 0.55f, stiffness = 780f))
-        } else {
-            scale.animateTo(1.035f, tween(90))
-            scale.animateTo(1f, spring(dampingRatio = 0.26f, stiffness = 380f))
-        }
-    }
-
-    val shader = remember(frame, size, cornerRadius, dark, frost, glassOpacity) {
-        if (frame == null || size == IntSize.Zero || Build.VERSION.SDK_INT < 33) null
+    val shader = remember(frame, size, cornerRadius, dark, frost, glassOpacity, screenWidth, screenHeight, density) {
+        if (frame == null || size == IntSize.Zero || Build.VERSION.SDK_INT < 33 || !Effects.glassBlurEnabled) null
         else runCatching {
             // 短胶囊的圆角不能超过短边的一半，否则 SDF 会把四角吃掉、变成梭形。
             val requested = with(density) { cornerRadius.toPx() }
@@ -125,43 +103,19 @@ fun LiquidGlass(
         }.getOrNull()
     }
 
+    val shaderBrush = remember(shader) { shader?.let { ShaderBrush(it) } }
     Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale.value
-                scaleY = scale.value
-            }
-            .clip(shape)
             .onSizeChanged { size = it }
             .onGloballyPositioned { origin = it.positionInWindow() }
-            .drawBehind {
-                val s = shader
-                if (s != null) {
-                    s.setFloatUniform("origin", origin.x, origin.y)
-                    drawRect(brush = ShaderBrush(s))
-                } else {
-                    // 没有着色器（低版本 / 背景还没准备好）时只留一层很薄的雾，
-                    // 不要退回实心白块，否则又变成「透不出背景」。
-                    drawRect(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (dark) 0.04f else 0.10f),
-                                Color.White.copy(alpha = if (dark) 0.02f else 0.04f),
-                            )
-                        )
-                    )
-                }
-            }
-            .glassEdge(shape, 0.9f)
             .then(
-                if (pressable || onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = source,
-                        indication = null,
-                        onClick = { onClick?.invoke() },
-                    )
+                if (shader != null && shaderBrush != null) {
+                    Modifier.clip(shape).drawBehind {
+                        shader.setFloatUniform("origin", origin.x, origin.y)
+                        drawRect(brush = shaderBrush)
+                    }.glassEdge(shape, 0.9f)
                 } else {
-                    Modifier
+                    Modifier.liquidMaterial(shape, tintAlpha, 0.dp)
                 },
             ),
     ) {
@@ -184,31 +138,31 @@ fun LiquidGlass(
     }
 }
 
-/**
- * 面：iOS 那种半透明磨砂玻璃。用它替换实心卡片，不动里面任何排版。
- */
+/** 玻璃底色和定向边缘光，用于卡片、导航底座与文字较密的浮层。 */
 @Composable
-fun FrostedPanel(
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
-    cornerRadius: Dp = 24.dp,
-    tintAlpha: Float = 0.16f,
-    frost: Float = 0.92f,
-    elevation: Dp = 14.dp,
-    onClick: (() -> Unit)? = null,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    LiquidGlass(
-        modifier = modifier,
-        shape = shape,
-        cornerRadius = cornerRadius,
-        tintAlpha = tintAlpha,
-        frost = frost,
-        elevation = elevation,
-        pressable = onClick != null,
-        onClick = onClick,
-        content = content,
-    )
+fun Modifier.liquidMaterial(
+    shape: Shape,
+    opacity: Float,
+    elevation: Dp,
+    edgeAlpha: Float = 1f,
+): Modifier {
+    val dark = LocalIsDarkTheme.current
+    val preference = LocalGlassOpacity.current.coerceIn(0f, 1f)
+    val fill = (opacity * (0.72f + 0.34f * preference)).coerceIn(0f, 0.96f)
+    val base = if (dark) Color(0xFF171D25) else Color(0xFFF9FBFF)
+    val rim = remember(dark, edgeAlpha) {
+        fun light(alpha: Float) = Color.White.copy(alpha = (alpha * edgeAlpha).coerceIn(0f, 1f))
+        Brush.linearGradient(
+            0f to light(if (dark) 0.29f else 0.83f),
+            0.32f to light(if (dark) 0.12f else 0.28f),
+            0.58f to light(0.06f),
+            1f to if (dark) light(0.22f) else Color(0xFF273C56).copy(alpha = 0.18f),
+        )
+    }
+    return shadow(elevation, shape, clip = false)
+        .clip(shape)
+        .background(base.copy(alpha = fill))
+        .border(1.dp, rim, shape)
 }
 
 @RequiresApi(33)

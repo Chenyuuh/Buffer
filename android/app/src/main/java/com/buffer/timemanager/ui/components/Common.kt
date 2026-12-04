@@ -17,7 +17,7 @@ import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.LiquidGlassPane
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
-import com.buffer.timemanager.ui.liquid.FrostedPanel
+import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.theme.glassFillBrush
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -67,7 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -176,8 +176,8 @@ fun Modifier.tapOrHold(
 }
 
 /**
- * 按压高光：按下时在触点位置浮起一团白色径向光（White 0.22 → 透明，半径 1.2× 宽），
- * 160ms 淡入、240ms 淡出 —— 玻璃被手指压住时「亮一下」。
+ * 按压高光：按下时在触点位置浮起一团白色径向光（亮点向外渐隐），
+ * 75ms 淡入、210ms 淡出 —— 玻璃被手指压住时「亮一下」。
  *
  * 只观察不消费指针事件（Initial pass），所以外面/里面的 clickable 都照常工作。
  * [shape] 用于把光裁在卡片圆角里。
@@ -187,7 +187,7 @@ fun Modifier.pressGlow(shape: Shape): Modifier = composed {
     var touch by remember { mutableStateOf(Offset.Zero) }
     val glow by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressed) 160 else 240),
+        animationSpec = tween(durationMillis = if (pressed) 75 else 210),
         label = "pressGlow",
     )
     this
@@ -198,29 +198,28 @@ fun Modifier.pressGlow(shape: Shape): Modifier = composed {
                     if (event.type == PointerEventType.Press) {
                         event.changes.firstOrNull()?.let { touch = it.position }
                         pressed = true
-                    } else if (event.type == PointerEventType.Release) {
-                        event.changes.firstOrNull()?.let { touch = it.position }
+                    } else if (event.changes.none { it.pressed }) {
                         pressed = false
                     }
                 }
             }
         }
-        .drawWithContent {
-            drawContent()
-            if (glow > 0.01f) {
-                val radius = size.width * 1.2f
-                // 用 shape 生成裁剪路径：只裁光斑，不裁卡片自己的投影
-                val outline = shape.createOutline(size, layoutDirection, this)
-                clipPath(Path().apply { addOutline(outline) }) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.22f * glow), Color.Transparent),
-                            center = touch,
-                            radius = radius,
-                        ),
-                        radius = radius,
-                        center = touch,
-                    )
+        .drawWithCache {
+            val center = touch
+            val radius = (size.width * 0.8f).coerceIn(1f, 124.dp.toPx())
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val path = Path().apply { addOutline(outline) }
+            val brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.32f), Color.Transparent),
+                center = center,
+                radius = radius,
+            )
+            onDrawWithContent {
+                drawContent()
+                if (glow > 0.01f) {
+                    clipPath(path) {
+                        drawCircle(brush, radius, center, alpha = glow)
+                    }
                 }
             }
         }
@@ -510,16 +509,13 @@ fun BufferCard(
     val dark = LocalIsDarkTheme.current
     // 液态模式：版式、内边距、状态全不变，只把「实心面」换成 iOS 磨砂玻璃。
     if (showGlass && LocalUIStyle.current == UIStyle.LIQUID) {
-        FrostedPanel(
-            modifier = modifier.then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier),
-            shape = shape,
-            cornerRadius = 24.dp,
-            tintAlpha = 0.14f,
-            elevation = elevation,
-            onClick = if (onClick != null) ({ onClick.invoke() }) else null,
-        ) {
-            Column(modifier = Modifier.padding(contentPadding.dp)) { content() }
-        }
+        Column(
+            modifier = modifier
+                .then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier)
+                .liquidMaterial(shape, opacity = 0.38f, elevation = minOf(elevation, 6.dp), edgeAlpha = 0.58f)
+                .padding(contentPadding.dp),
+            content = content,
+        )
         return
     }
     val surface = if (showGlass) {
