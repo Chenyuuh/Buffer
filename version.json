@@ -1,13 +1,13 @@
 {
   "channel": "android-debug",
-  "versionCode": 63,
-  "versionName": "5.0.8",
+  "versionCode": 64,
+  "versionName": "5.1.0",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.8/Buffer-5.0.8.apk",
-  "sha256": "9bc284558415b1ea5d7034629b66afc2ca0bd4bf0538d09fc5f04e6223ad9e1d",
-  "sizeBytes": 20655713,
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.0/Buffer-5.1.0.apk",
+  "sha256": "373dc167ea8b60b5654c422326999c1d12ddf044a4405b12d19a034f23e5265a",
+  "sizeBytes": 20672097,
   "notes": [
-    "feat: 液态模式保留经典排版，实心面换磨砂玻璃，发布 5.0.8 (63)"
+    "feat: 液态玻璃透明化与浓淡可调、iOS 26 式折射模糊、弹窗背景模糊、水位恢复、背景提鲜，发布 5.1.0 (64)"
   ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.8"
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.0"
 }
