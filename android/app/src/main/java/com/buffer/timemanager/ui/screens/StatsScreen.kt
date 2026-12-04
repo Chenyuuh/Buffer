@@ -2,6 +2,7 @@ package com.buffer.timemanager.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -125,6 +128,7 @@ fun StatsScreen(
         )
         Spacer(Modifier.height(10.dp))
         Box(modifier = Modifier.weight(1f)) {
+            ModeEntrance(modeIndex = modeIndex) {
             when (mode) {
                 StatsMode.OVERVIEW -> OverviewContent(today, logs, fuzzies, exacts, tags)
                 StatsMode.RECEIPT -> LifeReceiptPage(
@@ -144,7 +148,31 @@ fun StatsScreen(
                     onSaveNote = onSaveNote,
                 )
             }
+            }
         }
+    }
+}
+
+/** 统计三种视图之间切换：轻微上推 + 淡入，只组合当前视图，不叠两页。 */
+@Composable
+private fun ModeEntrance(modeIndex: Int, content: @Composable () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(modeIndex) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 460f))
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = progress.value
+                alpha = (p * 1.8f).coerceAtMost(1f)
+                translationY = (1f - p) * 12.dp.toPx()
+                scaleX = 0.99f + 0.01f * p
+                scaleY = 0.99f + 0.01f * p
+            },
+    ) {
+        content()
     }
 }
 

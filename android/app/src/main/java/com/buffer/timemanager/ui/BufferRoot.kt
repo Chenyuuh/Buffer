@@ -101,6 +101,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -1618,20 +1619,27 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
  */
 @Composable
 private fun TabEntrance(tabIndex: Int, content: @Composable () -> Unit) {
+    // 只组合当前这一页：跨 tab 时从切换方向轻轻推入，别让两页同时在场（以前 AnimatedContent 崩过）。
+    var lastTab by remember { mutableIntStateOf(tabIndex) }
+    val direction = remember { mutableIntStateOf(1) }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(tabIndex) {
+        direction.intValue = if (tabIndex >= lastTab) 1 else -1
+        lastTab = tabIndex
         progress.snapTo(0f)
-        progress.animateTo(1f, springOf(0.85f, 420f))
+        progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 420f))
     }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
                 val p = progress.value
-                alpha = p
-                scaleX = 0.98f + 0.02f * p
-                scaleY = 0.98f + 0.02f * p
-                translationY = (1f - p) * 8.dp.toPx()
+                alpha = (p * 1.7f).coerceAtMost(1f)
+                scaleX = 0.985f + 0.015f * p
+                scaleY = 0.985f + 0.015f * p
+                translationX = direction.intValue * (1f - p) * 26.dp.toPx()
+                translationY = (1f - p) * 4.dp.toPx()
+                transformOrigin = TransformOrigin(0.5f, 0.55f)
             },
     ) {
         content()

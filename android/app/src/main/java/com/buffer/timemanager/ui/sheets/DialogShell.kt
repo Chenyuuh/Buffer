@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.buffer.timemanager.ui.components.LiquidActionButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -497,8 +498,7 @@ fun DialogDateField(
 }
 
 /**
- * 主按钮：直接复用 [PrimaryPillButton] 的同一套参数（56dp / 17sp SemiBold / 同色渐变 / 12dp 投影），
- * 只额外处理禁用态与破坏性配色——全站只能有一套主按钮语言。
+ * 主按钮：48dp / 14sp / 填满宽，和弹窗里其它动作同一套规格。
  */
 @Composable
 fun DialogPrimaryButton(
@@ -507,21 +507,18 @@ fun DialogPrimaryButton(
     color: Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit,
 ) {
-    val contentColor = when {
-        color == MaterialTheme.colorScheme.error -> MaterialTheme.colorScheme.onError
-        else -> MaterialTheme.colorScheme.onPrimary
-    }
-    PrimaryPillButton(
+    // 和弹窗里其它动作同一个规格：48dp、14sp、整颗胶囊，不再和 Secondary 长得不一样。
+    LiquidActionButton(
         text = text,
-        modifier = Modifier.fillMaxWidth(),
-        enabled = enabled,
-        color = color,
-        contentColor = contentColor,
         onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        accent = color,
+        filled = true,
+        enabled = enabled,
     )
 }
 
-/** 次按钮：48dp 玻璃胶囊（白 0.28 + 羽化边），文字用主色 16sp。 */
+/** 次按钮：和主按钮同高同字的淡色胶囊。 */
 @Composable
 fun DialogSecondaryButton(
     text: String,
@@ -529,40 +526,15 @@ fun DialogSecondaryButton(
     color: Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit,
 ) {
-    val dark = LocalIsDarkTheme.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(PillShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (enabled) (if (dark) 0.12f else 0.28f) else 0.14f),
-                        Color.White.copy(alpha = if (enabled) (if (dark) 0.06f else 0.14f) else 0.08f),
-                    )
-                )
-            )
-            .glassEdge(shape = PillShape, edgeAlpha = 0.95f)
-            .then(if (enabled) Modifier.tapScale(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (enabled) color else color.copy(alpha = 0.4f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-    }
+    LiquidActionButton(
+        text = text,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        accent = color,
+        filled = false,
+        enabled = enabled,
+    )
 }
-
-/**
- * 弹窗里的「纯文字」动作（取消 / 删除 / 回到今天…）：13sp Medium、onSurface 62%，
- * 没有底、没有胶囊 —— 视觉上退到最后，但点击区仍有 44dp。
- * 破坏性动作用 [destructive]，颜色自动走 error。
- */
 @Composable
 fun DialogTextButton(
     text: String,
