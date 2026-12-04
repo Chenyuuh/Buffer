@@ -1,13 +1,13 @@
 {
   "channel": "android-debug",
-  "versionCode": 62,
-  "versionName": "5.0.7",
+  "versionCode": 63,
+  "versionName": "5.0.8",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.7/Buffer-5.0.7.apk",
-  "sha256": "974f6a45634431b4b11907a79d4028afca71cc2586e257e7e46669515b744917",
-  "sizeBytes": 20704861,
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.0.8/Buffer-5.0.8.apk",
+  "sha256": "9bc284558415b1ea5d7034629b66afc2ca0bd4bf0538d09fc5f04e6223ad9e1d",
+  "sizeBytes": 20655713,
   "notes": [
-    "feat: 液态玻璃独立子系统（窗口采样折射、浮空 dock、新首页），发布 5.0.7 (62)"
+    "feat: 液态模式保留经典排版，实心面换磨砂玻璃，发布 5.0.8 (63)"
   ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.7"
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.0.8"
 }
