@@ -127,8 +127,8 @@ fun LiquidTextButton(
         targetValue = when {
             !enabled -> tint.copy(alpha = 0.06f)
             filled -> tint.copy(alpha = if (pressed) 0.98f else 0.92f)
-            pressed -> tint.copy(alpha = if (dark) 0.28f else 0.22f)
-            else -> tint.copy(alpha = if (dark) 0.18f else 0.13f)
+            pressed -> tint.copy(alpha = if (dark) 0.20f else 0.16f)
+            else -> tint.copy(alpha = if (dark) 0.11f else 0.08f)
         },
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 520f),
         label = "liquidButtonWash",

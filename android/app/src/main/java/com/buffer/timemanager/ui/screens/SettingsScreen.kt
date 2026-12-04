@@ -256,6 +256,35 @@ fun SettingsScreen(
                         )
                     }
                 }
+                if (uiStyleOf(settings.uiStyle) == UIStyle.LIQUID) {
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "玻璃浓淡",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "越淡越能看清背景，越厚字越清楚",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = "${(settings.glassOpacity * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Slider(
+                        value = settings.glassOpacity,
+                        onValueChange = { v -> scope.launch { store.setGlassOpacity(v) } },
+                        valueRange = 0.2f..1f,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
             }
         }
 

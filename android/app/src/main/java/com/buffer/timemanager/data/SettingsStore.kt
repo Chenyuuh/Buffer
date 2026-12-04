@@ -33,6 +33,8 @@ data class AppSettings(
     val lastBackupAt: Long = 0L,
     // v5.0.6 UI 皮肤：classic / liquid。启动时读一次，切换后需要重启才完全生效
     val uiStyle: String = "classic",
+    /** 液态玻璃的浓淡：1 = 最厚，0 = 几乎全透。 */
+    val glassOpacity: Float = 0.82f,
     val hasSeenOnboarding: Boolean = false,
     // v2.1.0 番茄钟：只追加，默认值就是「25 / 5 / 15 / 有声」
     val pomodoroFocusMinutes: Int = 25,
@@ -66,6 +68,9 @@ class SettingsStore(context: Context) {
     suspend fun setThemeMode(mode: ThemeMode) = edit(Keys.THEME) { mode.name }
 
     suspend fun setUIStyle(style: String) = edit(Keys.UI_STYLE) { style }
+
+    suspend fun setGlassOpacity(value: Float) =
+        edit(Keys.GLASS_OPACITY) { value.coerceIn(0.15f, 1f).toString() }
 
     suspend fun setRemindersEnabled(enabled: Boolean) = edit(Keys.REMINDERS) { enabled.toString() }
 
@@ -158,6 +163,7 @@ class SettingsStore(context: Context) {
         homeExpandedByDefault = this[Keys.HOME_EXPANDED]?.toBooleanStrictOrNull() ?: false,
         lastBackupAt = this[Keys.LAST_BACKUP_AT]?.toLongOrNull() ?: 0L,
         uiStyle = this[Keys.UI_STYLE] ?: "classic",
+        glassOpacity = this[Keys.GLASS_OPACITY]?.toFloatOrNull()?.coerceIn(0.15f, 1f) ?: 0.82f,
         pomodoroFocusMinutes = this[Keys.POMO_FOCUS]?.toIntOrNull()?.coerceIn(1, 180) ?: 25,
         pomodoroShortBreak = this[Keys.POMO_SHORT_BREAK]?.toIntOrNull()?.coerceIn(1, 60) ?: 5,
         pomodoroLongBreak = this[Keys.POMO_LONG_BREAK]?.toIntOrNull()?.coerceIn(1, 120) ?: 15,
@@ -181,6 +187,7 @@ class SettingsStore(context: Context) {
         val LAST_BACKUP_AT = stringPreferencesKey("last_backup_at")
         val HOME_EXPANDED = stringPreferencesKey("home_expanded_by_default")
         val UI_STYLE = stringPreferencesKey("ui_style")
+        val GLASS_OPACITY = stringPreferencesKey("glass_opacity")
 
         // v2.1.0 番茄钟：旧键一个都没动，这里只追加
         val POMO_FOCUS = stringPreferencesKey("pomodoro_focus_minutes")

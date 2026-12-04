@@ -346,9 +346,9 @@ fun WaterLevelCard(
     val phaseOffset = (event.id % 7) / 7f
     var waveTime by remember(event.id) { mutableLongStateOf(0L) }
     // 弹窗打开时整页都在模糊，波纹继续算也没有人看得见：直接停掉，省下每帧重绘。
-    val still = Stillness.active
-    LaunchedEffect(event.id, animateWaves, still) {
-        if (!animateWaves || still) return@LaunchedEffect
+    // 静止态只停页面背景；水位本身是内容，弹窗里也要继续动。
+    LaunchedEffect(event.id, animateWaves) {
+        if (!animateWaves) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
         var elapsed = waveTime
         while (true) {

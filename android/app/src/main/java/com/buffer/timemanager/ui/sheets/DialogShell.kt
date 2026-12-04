@@ -67,6 +67,8 @@ import com.buffer.timemanager.ui.components.PrimaryPillButton
 import com.buffer.timemanager.ui.components.glassHighlight
 import com.buffer.timemanager.ui.components.tapScale
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.DialogShape
 import com.buffer.timemanager.ui.theme.glassEdge
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
@@ -123,7 +125,7 @@ fun BufferDialog(
     val blurSupported = Build.VERSION.SDK_INT >= 31
     val effectiveScrim = when {
         scrimAlpha > 0f -> scrimAlpha
-        blurSupported -> 0.34f
+        blurSupported -> 0.44f
         else -> 0.55f
     }
     // 31 以下再补一层几乎不透明的 frost，保证字不互相干扰。
@@ -448,7 +450,7 @@ fun DialogDateField(
         modifier = modifier
             .height(DialogDateFieldHeight)
             .clip(PillShape)
-            .background(cs.surfaceVariant.copy(alpha = 0.44f))
+            .background(cs.surfaceVariant.copy(alpha = if (LocalUIStyle.current == UIStyle.LIQUID) 0.16f else 0.44f))
             .glassHighlight(PillShape, strength = 0.5f)
             .tapScale(onClick = onClick)
             .padding(horizontal = 14.dp),

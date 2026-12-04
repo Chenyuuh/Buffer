@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.io.CrashLog
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -98,6 +101,8 @@ fun PaintBackdrop(
         }
     }
     val spec = remember(hour, dark) { specAt(hour, dark) }
+    // 液态玻璃要把背景颜色透出来，所以这一模式下统一提饱和度。
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
     // 面包屑：真机上看一眼日志就知道当时用的是哪一档 spec、有没有真的重建。
     val context = LocalContext.current
     LaunchedEffect(spec) {
@@ -142,12 +147,13 @@ fun PaintBackdrop(
     }
     val tapList = taps?.points
     val bandYs = remember { floatArrayOf(0.22f, 0.38f, 0.54f, 0.70f, 0.84f) }
-    val sky = remember(spec, dark) {
+    val sky = remember(spec, dark, liquid) {
+        fun tint(color: Color) = if (liquid) vivid(color) else color
         SkyTone(
-            top = veil(spec.top, dark),
-            bottom = veil(spec.bottom, dark),
+            top = veil(tint(spec.top), dark),
+            bottom = veil(tint(spec.bottom), dark),
             washes = List(spec.washCount) { i ->
-                SkyWash(spec.washColor[i], spec.washCenterX[i], spec.washCenterY[i], spec.washRadius[i])
+                SkyWash(tint(spec.washColor[i]), spec.washCenterX[i], spec.washCenterY[i], spec.washRadius[i])
             },
             dark = dark,
         )
@@ -163,10 +169,12 @@ fun PaintBackdrop(
         val oy = h * 0.12f
 
         clipRect(-ox, -oy, w + ox, h + oy) {
-            // 1) 底色：竖向渐变（veil 并进两端）。
+            // 1) 底色：竖向渐变（veil 并进两端）。液态模式用提饱和后的色，玻璃后面才透得出颜色。
+            val drawTop = if (liquid) vivid(spec.top) else spec.top
+            val drawBottom = if (liquid) vivid(spec.bottom) else spec.bottom
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(veil(spec.top, dark), veil(spec.bottom, dark)),
+                    colors = listOf(veil(drawTop, dark), veil(drawBottom, dark)),
                     startY = -oy,
                     endY = h + oy,
                 ),
@@ -178,7 +186,7 @@ fun PaintBackdrop(
             for (index in 0 until spec.washCount) {
                 val alpha = spec.washAlpha[index]
                 if (alpha <= 0.002f) continue
-                val color = spec.washColor[index]
+                val color = if (liquid) vivid(spec.washColor[index]) else spec.washColor[index]
                 val cx = w * spec.washCenterX[index]
                 val cy = h * spec.washCenterY[index]
                 val radius = w * spec.washRadius[index]
@@ -316,6 +324,17 @@ private fun rippleTint(spec: PaintSpec, dark: Boolean): Color =
     } else {
         lerp(spec.washColor[0].takeIf { spec.washCount > 0 } ?: Color.White, Color.White, 0.35f)
     }
+
+/**
+ * 液态玻璃模式下的背景提鲜：只动饱和度，色相与明度基本保持，避免变成荧光色。
+ */
+private fun vivid(color: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = (hsv[1] * 1.55f).coerceAtMost(1f)
+    hsv[2] = (hsv[2] * 1.05f).coerceAtMost(1f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
 
 private fun veil(color: Color, dark: Boolean): Color =
     if (dark) lerp(color, Color.Black, 0.08f) else lerp(color, Color.White, 0.03f)

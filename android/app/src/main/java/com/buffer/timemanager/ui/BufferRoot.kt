@@ -731,7 +731,11 @@ fun BufferRoot(
                 .consumeWindowInsets(inner)
                 // 弹层打开时把整页内容糊掉（API 31+ 生效，低版本退化为只压暗）。
                 // 专注层是全屏不透明 Dialog，不再需要这里再糊一次。
-                .glassBlurBehind(contentBlur, radiusDp = 14f, animated = false),
+                .glassBlurBehind(
+                    contentBlur,
+                    radiusDp = if (LocalUIStyle.current == UIStyle.LIQUID) 24f else 14f,
+                    animated = false,
+                ),
         ) {
             // BISECT：切 tab 不加过渡动画，任何时刻只有一个页面在 composition 里。
             // 若这样就不崩了，说明 AnimatedContent 的“两屏同场”才是本因，

@@ -561,7 +561,9 @@ fun InsetGroup(
     val shape = if (opaque) RoundedCornerShape(20.dp) else CardShape
     val surface = if (opaque) {
         // 实心浅块：比弹窗玻璃再亮一档，文字落上去就是「内容层」
-        if (dark) Color(0xFF232A27).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.62f)
+        if (LocalUIStyle.current == UIStyle.LIQUID) {
+            if (dark) Color(0xFF232A27).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.18f)
+        } else if (dark) Color(0xFF232A27).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.62f)
     } else {
         null
     }
@@ -667,7 +669,10 @@ fun PillButton(
         targetValue = when {
             !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
             selected -> accent.copy(alpha = 0.16f)
-            else -> Color.White.copy(alpha = if (dark) 0.10f else 0.34f)
+            else -> Color.White.copy(
+                alpha = if (LocalUIStyle.current == UIStyle.LIQUID) (if (dark) 0.05f else 0.10f)
+                else if (dark) 0.10f else 0.34f,
+            )
         },
         animationSpec = tween(Motion.Base),
         label = "pillBackground",

@@ -86,8 +86,14 @@ fun QuickAddOverlay(
 
     // 液态模式：半透明磨砂面（身后整页已经糊过），经典模式保持实心可读。
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
-    val cardColor = if (dark) Color(0xFF20262A) else Color(0xFFFFFCF7)
-    val cardAlpha = if (liquid) 0.62f else 1f
+    val cardColor = when {
+        liquid && dark -> Color(0xFF20262A)
+        liquid -> Color(0xFFFFFCF7)
+        dark -> Color(0xFF20262A)
+        else -> Color(0xFFFFFCF7)
+    }
+    // 液态模式透出背后模糊过的页面；经典模式保持实心可读。
+    val cardAlpha = if (liquid) 0.52f else 1f
 
     Box(
         modifier = Modifier
