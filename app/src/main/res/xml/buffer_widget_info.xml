@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Buffer 桌面小组件（v2.5.0）：2x1 / 4x2 / 4x3 三种尺寸，由 BufferWidget 的 SizeMode.Responsive 按 LocalSize 切换布局。
+  updatePeriodMillis = 1800000（30 分钟）：这是系统允许的最小常规周期，
+  真正的即时刷新由 WidgetRefresh 在写库后主动触发，不依赖这里的轮询。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@android:layout/simple_list_item_1"
+    android:minHeight="110dp"
+    android:minResizeHeight="60dp"
+    android:minResizeWidth="150dp"
+    android:minWidth="180dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

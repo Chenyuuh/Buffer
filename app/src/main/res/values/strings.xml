@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Buffer</string>
+
+    <!-- 通知渠道 -->
+    <string name="channel_reminders">日程提醒</string>
+    <string name="channel_fuzzy">窗口提醒</string>
+    <string name="channel_digest">每日一瞥</string>
+
+    <!-- 通用 -->
+    <string name="action_save">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_delete">删除</string>
+    <string name="action_done">完成</string>
+
+    <!-- 桌面小组件（v2.1.1） -->
+    <string name="widget_description">今天最近的一件事</string>
+    <string name="widget_label">Buffer 今日</string>
+</resources>

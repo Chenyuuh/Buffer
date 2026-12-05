@@ -1,0 +1,433 @@
+package com.buffer.timemanager.data
+
+import androidx.room.withTransaction
+import com.buffer.timemanager.data.entity.PomodoroSession
+import com.buffer.timemanager.domain.Clock
+import com.buffer.timemanager.domain.atClock
+import com.buffer.timemanager.domain.endMillis
+import com.buffer.timemanager.domain.startMillis
+import com.buffer.timemanager.domain.toLocalDateTime
+import com.buffer.timemanager.notify.ReminderScheduler
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import java.time.Duration
+import java.time.LocalDate
+
+/** 番茄钟今日战绩。只统计 FOCUS 阶段且已完成的会话。 */
+data class PomodoroStats(val count: Int = 0, val minutes: Int = 0)
+
+/**
+ * 唯一的数据入口。UI 只跟它打交道，不直接碰 DAO 或数据库。
+ */
+class BufferRepository(
+    private val db: BufferDatabase,
+    val settings: SettingsStore,
+    private val scheduler: ReminderScheduler,
+    /**
+     * 写库成功后的旁路通知（目前只用来刷新桌面小组件）。
+     *
+     * 默认空实现：单元测试和任何旧调用点都不用关心它；
+     * 由 AppContainer 注入真正的刷新动作。
+     */
+    private val onDataChanged: suspend () -> Unit = {},
+) {
+    private val tagDao = db.tagDao()
+    private val exactDao = db.exactEventDao()
+    private val fuzzyDao = db.fuzzyEventDao()
+    private val logDao = db.activityLogDao()
+    private val todoDao = db.todoDao()
+    private val maintenanceDao = db.maintenanceDao()
+    private val pomodoroDao = db.pomodoroDao()
+
+    // ---------------------------------------------------------------- 查询
+
+    val tags: Flow<List<Tag>> = tagDao.observeAll()
+    val allExacts: Flow<List<ExactEvent>> = exactDao.observeAll()
+    val activeFuzzies: Flow<List<FuzzyEvent>> = fuzzyDao.observeActive()
+    val allFuzzies: Flow<List<FuzzyEvent>> = fuzzyDao.observeAll()
+    val allLogs: Flow<List<ActivityLog>> = logDao.observeAll()
+    val todos: Flow<List<Todo>> = todoDao.observeAll()
+
+    fun exactsOn(day: LocalDate): Flow<List<ExactEvent>> =
+        exactDao.observeBetween(day.startMillis(), day.endMillis())
+
+    fun logsOn(day: LocalDate): Flow<List<ActivityLog>> =
+        logDao.observeBetween(day.startMillis(), day.endMillis())
+
+    fun logsBetween(from: LocalDate, to: LocalDate): Flow<List<ActivityLog>> =
+        logDao.observeBetween(from.startMillis(), to.endMillis())
+
+    suspend fun exactById(id: Long): ExactEvent? = exactDao.findById(id)
+
+    suspend fun fuzzyById(id: Long): FuzzyEvent? = fuzzyDao.findById(id)
+
+    suspend fun loadTags(): List<Tag> = tagDao.listAll()
+
+    // ---------------------------------------------------------------- 精确日程
+
+    /**
+     * 通知外部「数据变了」（桌面小组件重建）。
+     *
+     * 刷新失败只吞掉：写库已经成功，不能因为桌面上那张卡片画不出来就让保存失败。
+     */
+    private suspend fun notifyDataChanged() {
+        runCatching { onDataChanged() }
+    }
+
+    suspend fun saveExact(event: ExactEvent): Long {
+        val id = if (event.id == 0L) {
+            exactDao.insert(event)
+        } else {
+            exactDao.update(event)
+            event.id
+        }
+        exactDao.findById(id)?.let { scheduler.schedule(it) }
+        notifyDataChanged()
+        return id
+    }
+
+    suspend fun deleteExact(event: ExactEvent) {
+        scheduler.cancel(event.id)
+        exactDao.delete(event)
+        notifyDataChanged()
+    }
+
+    /** 标记完成：写一条活动记录；重复日程顺手排下一次。 */
+    suspend fun completeExact(event: ExactEvent): Long? {
+        var nextId: Long? = null
+        db.withTransaction {
+            exactDao.setDone(event.id, true)
+            logDao.insert(
+                ActivityLog(
+                    content = event.title,
+                    durationMinutes = event.durationMinutes.toInt(),
+                    tagId = event.tagId,
+                    occurredAt = System.currentTimeMillis(),
+                    exactEventId = event.id
+                )
+            )
+            if (event.repeats) {
+                val next = nextOccurrence(event)
+                if (next != null) {
+                    nextId = exactDao.insert(next)
+                    exactDao.findById(nextId!!)?.let { scheduler.schedule(it) }
+                }
+            }
+        }
+        notifyDataChanged()
+        return nextId
+    }
+
+    suspend fun reopenExact(event: ExactEvent) {
+        exactDao.setDone(event.id, false)
+        scheduler.schedule(event.copy(done = false))
+    }
+
+    private fun nextOccurrence(event: ExactEvent): ExactEvent? {
+        val start = event.startAt.toLocalDateTime()
+        val end = event.endAt.toLocalDateTime()
+        val nextStart = when (event.repeatRule) {
+            RepeatRule.DAILY -> start.plusDays(1)
+            RepeatRule.WEEKLY -> start.plusDays(7)
+            RepeatRule.MONTHLY -> start.plusMonths(1)
+            else -> return null
+        }
+        val shift = Duration.between(start, nextStart)
+        return event.copy(
+            id = 0L,
+            startAt = nextStart.atZone(Clock.zone).toInstant().toEpochMilli(),
+            endAt = end.plus(shift).atZone(Clock.zone).toInstant().toEpochMilli(),
+            done = false,
+            createdAt = System.currentTimeMillis()
+        )
+    }
+
+    // ---------------------------------------------------------------- 模糊日程
+
+    suspend fun saveFuzzy(event: FuzzyEvent): Long {
+        val normalized = event.copy(
+            earliestEpochDay = minOf(event.earliestEpochDay, event.latestEpochDay),
+            latestEpochDay = maxOf(event.earliestEpochDay, event.latestEpochDay)
+        )
+        val id = if (normalized.id == 0L) {
+            fuzzyDao.insert(normalized)
+        } else {
+            val existing = fuzzyDao.findById(normalized.id)
+            val windowMoved = existing != null && (
+                existing.earliestEpochDay != normalized.earliestEpochDay ||
+                    existing.latestEpochDay != normalized.latestEpochDay
+                )
+            val toWrite = when {
+                // 编辑器改了「最早/最晚」→ 手动紧迫度作废，否则水位与日期自相矛盾
+                windowMoved -> normalized.copy(manualProgress = null)
+                // 编辑器不带这个字段（null）且窗口没动 → 保留原来的手动紧迫度
+                existing != null && normalized.manualProgress == null ->
+                    normalized.copy(manualProgress = existing.manualProgress)
+                else -> normalized
+            }
+            fuzzyDao.update(toWrite)
+            normalized.id
+        }
+        notifyDataChanged()
+        return id
+    }
+
+    suspend fun deleteFuzzy(event: FuzzyEvent) = fuzzyDao.delete(event)
+
+    suspend fun completeFuzzy(event: FuzzyEvent) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            fuzzyDao.setStatus(event.id, FuzzyStatus.DONE, now)
+            logDao.insert(
+                ActivityLog(
+                    content = "完成了：${event.title}",
+                    tagId = event.tagId,
+                    occurredAt = now,
+                    fuzzyEventId = event.id
+                )
+            )
+        }
+        notifyDataChanged()
+    }
+
+    /** 往后推窗口，而不是把水位清零——用户主动“缓缓”也是一种自由。 */
+    suspend fun postponeFuzzy(event: FuzzyEvent, days: Long) {
+        fuzzyDao.setWindow(event.id, event.earliestEpochDay + days, event.latestEpochDay + days)
+        fuzzyDao.setNotifiedStage(event.id, "")
+    }
+
+    /** 改窗口（时间）。DAO 会同时把 manualProgress 置 NULL：时间一变，手动紧迫度就作废。 */
+    suspend fun updateFuzzyWindow(event: FuzzyEvent, earliest: Long, latest: Long) {
+        fuzzyDao.setWindow(event.id, minOf(earliest, latest), maxOf(earliest, latest))
+        fuzzyDao.setNotifiedStage(event.id, "")
+        notifyDataChanged()
+    }
+
+    /**
+     * 只改「紧迫度」，不动最早/最晚日期。
+     * value = null 表示回到跟随时间（撤下手动旋钮）。
+     */
+    suspend fun setFuzzyManualProgress(eventId: Long, value: Float?) {
+        fuzzyDao.setManualProgress(eventId, value?.coerceIn(0f, 1f))
+        notifyDataChanged()
+    }
+
+    suspend fun markFuzzyNotified(eventId: Long, stage: String) =
+        fuzzyDao.setNotifiedStage(eventId, stage)
+
+    // ---------------------------------------------------------------- 活动记录
+
+    suspend fun addLog(log: ActivityLog): Long = logDao.insert(log)
+
+    suspend fun updateLog(log: ActivityLog) = logDao.update(log)
+
+    suspend fun deleteLog(log: ActivityLog) = logDao.delete(log)
+
+    // ---------------------------------------------------------------- 待办
+
+    suspend fun addTodo(content: String, priority: Int = 1): Long =
+        todoDao.insert(Todo(content = content, priority = priority))
+
+    suspend fun toggleTodo(todo: Todo) {
+        val next = !todo.done
+        todoDao.setDone(todo.id, next, if (next) System.currentTimeMillis() else null)
+    }
+
+    suspend fun deleteTodo(todo: Todo) = todoDao.delete(todo)
+
+    // ---------------------------------------------------------------- 标签
+
+    /** 新建标签，返回新行的 id —— 「记一笔」里要立刻把新标签选中。 */
+    suspend fun addTag(name: String, color: Long): Long =
+        tagDao.insert(Tag(name = name, color = color, sortOrder = tagDao.count()))
+
+    /** 新建标签并自动取下一个调色板颜色（[TagPalette] 顺序循环）。 */
+    suspend fun addTagWithNextColor(name: String): Long =
+        addTag(name, TagPalette.colorFor(tagDao.count()))
+
+    suspend fun updateTag(tag: Tag) = tagDao.update(tag)
+
+    suspend fun deleteTag(tag: Tag) {
+        db.withTransaction {
+            maintenanceDao.detachTagFromExacts(tag.id)
+            maintenanceDao.detachTagFromFuzzies(tag.id)
+            maintenanceDao.detachTagFromLogs(tag.id)
+            tagDao.deleteById(tag.id)
+        }
+    }
+
+    // ---------------------------------------------------------------- 番茄钟（v2.1.0）
+
+    /** 最近 50 条会话，倒序。 */
+    fun observePomodoroSessions(): Flow<List<PomodoroSession>> = pomodoroDao.observeRecent()
+
+    /** 还没结束的那一条：进程被杀后用来恢复计时。 */
+    suspend fun activeSession(): PomodoroSession? = pomodoroDao.active()
+
+    /**
+     * 开始一段会话，返回行 id。
+     *
+     * 只 insert、不 update：计划时长在开始时定死，之后中断/完成都只改状态列。
+     */
+    suspend fun startPomodoro(
+        scheduleId: Long? = null,
+        minutes: Int = 25,
+        phase: String = "FOCUS"
+    ): Long = pomodoroDao.insert(
+        PomodoroSession(
+            scheduleId = scheduleId,
+            startTime = Clock.nowMillis(),
+            plannedDuration = minutes.coerceIn(1, 180),
+            phase = phase
+        )
+    )
+
+    suspend fun completePomodoro(id: Long, minutes: Int) =
+        pomodoroDao.complete(id, minutes.coerceIn(0, 180))
+
+    suspend fun interruptPomodoro(id: Long) =
+        pomodoroDao.interrupt(id, Clock.nowMillis())
+
+    /**
+     * 今日番茄数 / 专注分钟。
+     *
+     * 走 [PomodoroDao.observeBetween] 而不是一次性的 aggregate 查询：
+     * 每完成一场，Room 的 invalidation 会把新值推给界面，统计卡不用手动刷新。
+     */
+    fun todayPomodoroStats(): Flow<PomodoroStats> = flow {
+        val day = Clock.today()
+        emitAll(
+            pomodoroDao.observeBetween(day.startMillis(), day.endMillis()).map { rows ->
+                val focus = rows.filter { it.phase == "FOCUS" && it.completed }
+                PomodoroStats(
+                    count = focus.size,
+                    minutes = focus.sumOf { it.actualDuration ?: it.plannedDuration }
+                )
+            }
+        )
+    }
+
+    // ---------------------------------------------------------------- 备份 / 清空
+
+    suspend fun exportJson(appVersion: String): String = BackupCodec.export(
+        tags = tagDao.listAll(),
+        exacts = exactDao.listAll(),
+        fuzzies = fuzzyDao.listAll(),
+        logs = logDao.listAll(),
+        todos = todoDao.listAll(),
+        pomodoros = pomodoroDao.listAll(),
+        appVersion = appVersion
+    )
+
+    /** 覆盖式恢复：先清空再写入，整个过程在一个事务里，失败不会留下半份数据。 */
+    suspend fun importJson(json: String): Result<BackupCodec.Payload> {
+        val parsed = BackupCodec.parse(json)
+        parsed.getOrNull()?.let { payload ->
+            db.withTransaction {
+                maintenanceDao.clearExacts()
+                maintenanceDao.clearFuzzies()
+                maintenanceDao.clearLogs()
+                maintenanceDao.clearTodos()
+                maintenanceDao.clearTags()
+                maintenanceDao.clearPomodoros()
+                tagDao.insertAll(payload.tags)
+                exactDao.insertAll(payload.exacts)
+                fuzzyDao.insertAll(payload.fuzzies)
+                logDao.insertAll(payload.logs)
+                todoDao.insertAll(payload.todos)
+                // 旧备份没有番茄钟数组时是空表；有就恢复
+                pomodoroDao.insertAll(payload.pomodoros)
+            }
+            scheduler.rescheduleAll()
+        }
+        return parsed
+    }
+
+    suspend fun clearAllData() {
+        db.withTransaction {
+            maintenanceDao.clearExacts()
+            maintenanceDao.clearFuzzies()
+            maintenanceDao.clearLogs()
+            maintenanceDao.clearTodos()
+            maintenanceDao.clearTags()
+            // 番茄钟记录也是用户数据，清空必须一起清（之前漏了这张表）
+            maintenanceDao.clearPomodoros()
+        }
+        scheduler.cancelAll()
+    }
+
+    // ---------------------------------------------------------------- 首启种子
+
+    /**
+     * 只在第一次打开时塞几条示例，让用户立刻看懂「水位」是什么。
+     * 之后清空数据也不会再自动灌回来（hasSeenOnboarding 已经写死为 true）。
+     */
+    suspend fun seedIfFirstRun() {
+        if (settings.get().hasSeenOnboarding) return
+        if (tagDao.count() == 0) {
+            // 种子标签的颜色就是 [TagPalette] 本身：以后「新建标签」挑色从同一份表里循环
+            listOf("工作", "生活", "健康", "社交", "家务").forEachIndexed { index, name ->
+                tagDao.insert(Tag(name = name, color = TagPalette.colorFor(index), sortOrder = index))
+            }
+        }
+        val today = Clock.today().toEpochDay()
+        val tagsNow = tagDao.listAll()
+        fun tagId(name: String) = tagsNow.firstOrNull { it.name == name }?.id
+
+        if (fuzzyDao.listAll().isEmpty()) {
+            fuzzyDao.insertAll(
+                listOf(
+                    FuzzyEvent(
+                        title = "洗被子",
+                        note = "挑个出太阳的周末",
+                        earliestEpochDay = today - 9,
+                        latestEpochDay = today + 16,
+                        tagId = tagId("家务")
+                    ),
+                    FuzzyEvent(
+                        title = "换净水器滤芯",
+                        note = "说明书说三到六个月",
+                        earliestEpochDay = today - 2,
+                        latestEpochDay = today + 40,
+                        tagId = tagId("家务")
+                    ),
+                    FuzzyEvent(
+                        title = "预约一次体检",
+                        earliestEpochDay = today + 12,
+                        latestEpochDay = today + 72,
+                        tagId = tagId("健康")
+                    )
+                )
+            )
+        }
+        if (exactDao.listAll().isEmpty()) {
+            val morning = Clock.today().atClock(9, 30)
+            exactDao.insertAll(
+                listOf(
+                    ExactEvent(
+                        title = "项目周会",
+                        note = "同步进度，10 分钟够了",
+                        startAt = morning,
+                        endAt = morning + 30 * 60_000L,
+                        tagId = tagId("工作"),
+                        reminderOffsetMinutes = ReminderOffset.FIFTEEN,
+                        repeatRule = RepeatRule.WEEKLY
+                    ),
+                    ExactEvent(
+                        title = "牙医复诊",
+                        note = "带上次的片子",
+                        startAt = Clock.today().atClock(15, 0),
+                        endAt = Clock.today().atClock(15, 45),
+                        tagId = tagId("健康"),
+                        reminderOffsetMinutes = ReminderOffset.HOUR
+                    )
+                )
+            )
+        }
+        settings.markOnboardingSeen()
+    }
+
+    suspend fun rescheduleAllReminders() = scheduler.rescheduleAll()
+}

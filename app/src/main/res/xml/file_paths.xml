@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="exports" path="exports/" />
+    <!-- 升级包落在 getExternalFilesDir("updates")，安装器要能通过 FileProvider 读到它 -->
+    <external-files-path name="updates" path="updates/" />
+    <cache-path name="cache" path="." />
+</paths>
