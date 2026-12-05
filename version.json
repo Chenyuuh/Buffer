@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 71,
-  "versionName": "5.1.7",
+  "versionCode": 73,
+  "versionName": "5.2.0",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.7/Buffer-5.1.7.apk",
-  "sha256": "cd709751ad9ee3f9c37701c53c0b66649158000723da9b1ab4ed9282d3e3ab3a",
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.0/Buffer-5.2.0.apk",
+  "sha256": "32d4ee7ad7ad516ec22cf8ac0eddda31d26b09444f8ff089f95bc6e8ff5732c6",
   "sizeBytes": 20688477,
-  "notes": ["fix: 一句话弹窗接入统一转场、去除说明性小字，发布 5.1.7 (71)"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.7"
+  "notes": ["chore: 发布脚本在本地落后远端时按远端树叠推"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.0"
 }
