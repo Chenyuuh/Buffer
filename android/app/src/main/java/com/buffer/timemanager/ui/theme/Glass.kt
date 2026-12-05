@@ -319,16 +319,27 @@ fun LiquidGlassSurface(
     glow: Color? = Color(0xFF2C4A41),
     /** 边缘光强度倍率：弹窗 1.15（要立起来）、卡片 0.85（别抢内容）。 */
     edgeAlpha: Float = 1f,
+    /** 叠在另一个弹窗上时用：画成接近不透明的面，遮住下面那层字。 */
+    solid: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = LocalIsDarkTheme.current
     if (LocalUIStyle.current == UIStyle.LIQUID) {
+        val base = if (dark) Color(0xFF161C22) else Color(0xFFFAF8F3)
         Box(
-            modifier = modifier.liquidMaterial(
-                shape,
-                opacity = (tintAlpha * 0.18f + frost * 0.58f).coerceIn(0f, 0.65f),
-                edgeAlpha = edgeAlpha,
-            ),
+            modifier = modifier
+                .then(
+                    if (solid) {
+                        Modifier.clip(shape).background(base.copy(alpha = 0.985f))
+                    } else {
+                        Modifier.liquidMaterial(
+                            shape,
+                            opacity = (tintAlpha * 0.18f + frost * 0.58f).coerceIn(0f, 0.65f),
+                            edgeAlpha = edgeAlpha,
+                        )
+                    }
+                )
+                .glassEdge(shape = shape, edgeAlpha = if (solid) 1.1f else edgeAlpha),
             content = content,
         )
         return

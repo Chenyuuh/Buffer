@@ -63,6 +63,8 @@ fun MonthPickerDialog(
     onPick: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
     anchor: TapAnchor? = null,
+    /** 从另一个弹窗里打开时压暗后面，避免两层玻璃字叠字。 */
+    dimBackdrop: Boolean = false,
 ) {
     var month by remember { mutableStateOf(YearMonth.from(initial)) }
     val today = remember { Clock.today() }
@@ -70,6 +72,8 @@ fun MonthPickerDialog(
     BufferDialog(
         onDismiss = onDismiss,
         anchor = anchor,
+        scrimAlpha = if (dimBackdrop) 0.62f else 0f,
+        solidPanel = dimBackdrop,
         title = "${month.year}年${month.monthValue}月",
         titleTrailing = {
             MonthNavigation({ month = month.minusMonths(1) }, { month = month.plusMonths(1) })

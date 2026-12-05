@@ -194,9 +194,17 @@ fun LogDialog(
 
     if (showPicker) {
         MonthPickerDialog(
+            dimBackdrop = true,
             initial = if (pickTarget == 1) endDay else startDay,
             onPick = { day ->
-                if (pickTarget == 1) endDay = day else startDay = day
+                if (pickTarget == 1) {
+                    endDay = day
+                } else {
+                    // 改开始日期时把结束日期一起平移，避免「只改了前半段」变成跨好几天
+                    val shift = day.toEpochDay() - startDay.toEpochDay()
+                    startDay = day
+                    endDay = endDay.plusDays(shift)
+                }
                 showPicker = false
             },
             onDismiss = { showPicker = false },

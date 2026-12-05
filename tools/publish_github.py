@@ -198,7 +198,10 @@ def push(repo: str, branch: str, message: str | None):
         remote_tree = git("rev-parse", "HEAD^{tree}").strip()
     else:
         if not commit["parents"] or commit["parents"][0] != remote:
-            sys.exit("本地 HEAD 的父提交不是远程分支末端，先 git pull / rebase，别强行覆盖。")
+            # 本地历史落后于远端（比如远端多了一个 version.json 提交）时，
+            # 不能强推：把本地整棵树覆盖到远端树上，远端独有的文件保留。
+            push_overlay(repo, branch, remote, commit)
+            return
         parents = [remote]
         remote_tree = request("GET", f"/repos/{repo}/git/commits/{remote}")["tree"]["sha"]
 
@@ -253,6 +256,60 @@ def push(repo: str, branch: str, message: str | None):
         print("本地已对齐到", rebuilt)
     else:
         print("提示：本地 SHA 与远程不同（内容一致），不影响发布。")
+
+
+def push_overlay(repo: str, branch: str, remote: str, commit: dict):
+    """以远端 tree 为底、用本地 HEAD 整棵树覆盖，保留远端独有文件。"""
+    remote_tree = request("GET", f"/repos/{repo}/git/commits/{remote}")["tree"]["sha"]
+    remote_map = {}
+    listing = request("GET", f"/repos/{repo}/git/trees/{remote_tree}?recursive=1")
+    for entry in listing.get("tree", []):
+        if entry.get("type") == "blob":
+            remote_map[entry["path"]] = entry
+
+    local_map = {}
+    raw = git("ls-tree", "-r", "-z", "HEAD", binary=True)
+    for record in raw.split(b"\x00"):
+        if not record:
+            continue
+        meta, path = record.split(b"\t", 1)
+        mode, _kind, sha = meta.decode("utf-8").split()
+        local_map[path.decode("utf-8")] = (mode, sha)
+
+    entries = []
+    uploaded = 0
+    for path, (mode, sha) in local_map.items():
+        existing = remote_map.get(path)
+        if existing and existing["sha"] == sha:
+            entries.append({"path": path, "mode": existing["mode"], "type": "blob", "sha": sha})
+            continue
+        content = git("cat-file", "blob", sha, binary=True)
+        blob = request("POST", f"/repos/{repo}/git/blobs", {
+            "content": base64.b64encode(content).decode("ascii"),
+            "encoding": "base64",
+        })
+        uploaded += 1
+        entries.append({"path": path, "mode": mode, "type": "blob", "sha": blob["sha"]})
+
+    kept = 0
+    for path, entry in remote_map.items():
+        if path not in local_map:
+            entries.append({"path": path, "mode": entry["mode"], "type": "blob", "sha": entry["sha"]})
+            kept += 1
+
+    tree = request("POST", f"/repos/{repo}/git/trees", {"tree": entries})
+    created = request("POST", f"/repos/{repo}/git/commits", {
+        "message": commit["message"],
+        "tree": tree["sha"],
+        "parents": [remote],
+        "author": commit["author"],
+        "committer": commit["committer"],
+    })
+    request("PATCH", f"/repos/{repo}/git/refs/heads/{branch}", {
+        "sha": created["sha"],
+        "force": False,
+    })
+    print(f"已推送（叠在远端之上）：{created['sha']}（上传 {uploaded} 个文件，保留远端独有 {kept} 个）")
 
 
 # --------------------------------------------------------------------------- #

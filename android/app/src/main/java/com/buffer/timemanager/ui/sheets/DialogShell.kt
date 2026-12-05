@@ -165,6 +165,8 @@ fun BufferDialog(
     scrimAlpha: Float = 0f,
     /** 固定按钮区。不放就自动留 18dp 收尾。 */
     actions: (@Composable ColumnScope.() -> Unit)? = null,
+    /** 从另一个弹窗里叠开时用：面板接近不透明，避免下层文字透上来。 */
+    solidPanel: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp
@@ -178,6 +180,7 @@ fun BufferDialog(
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val effectiveScrim = when {
         scrimAlpha > 0f -> scrimAlpha
+        solidPanel -> 0.60f
         liquid -> 0.05f
         blurSupported -> 0.44f
         else -> 0.55f
@@ -313,10 +316,11 @@ fun BufferDialog(
                     }
                 },
                 shape = DialogShape,
-                tintAlpha = 0.20f,
-                frost = shellFrost,
-                elevation = if (liquid) 16.dp else 40.dp,
+                tintAlpha = if (solidPanel) 0.98f else 0.20f,
+                frost = if (solidPanel) 1f else shellFrost,
+                elevation = if (solidPanel) 0.dp else if (liquid) 16.dp else 40.dp,
                 edgeAlpha = 1.15f,
+                solid = solidPanel,
             ) {
                 if (!liquid) Box(
                     modifier = Modifier

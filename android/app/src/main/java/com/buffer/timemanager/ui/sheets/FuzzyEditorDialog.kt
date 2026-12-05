@@ -286,6 +286,7 @@ fun FuzzyEditorDialog(
 
     if (showPicker) {
         MonthPickerDialog(
+            dimBackdrop = true,
             initial = if (pickEarliest) startDate else endDate,
             onPick = { picked ->
                 val epoch = picked.toEpochDay()

@@ -273,6 +273,7 @@ fun ExactEditorDialog(
 
     if (showPicker) {
         MonthPickerDialog(
+            dimBackdrop = true,
             initial = if (pickTarget == 0) startDay else endDay,
             onPick = { picked ->
                 if (pickTarget == 0) {

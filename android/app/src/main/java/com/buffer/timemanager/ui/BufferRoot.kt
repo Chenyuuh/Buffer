@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.IntOffset
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.UIStyle
-import com.buffer.timemanager.ui.liquid.liquidTabIndicator
 import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import androidx.compose.animation.AnimatedContent
@@ -1482,13 +1481,13 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
     val inactive = MaterialTheme.colorScheme.onSurfaceVariant
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val material = if (liquid) {
-        Modifier.liquidMaterial(barShape, opacity = 0.42f, edgeAlpha = 1.55f)
+        Modifier.liquidMaterial(barShape, opacity = 0.20f, edgeAlpha = 0.75f)
     } else {
-        Modifier.softShadow(barShape, 20.dp)
+        Modifier.softShadow(barShape, 10.dp)
             .clip(barShape)
-            .background(glassFillBrush(0.34f, dark, surface))
+            .background(glassFillBrush(0.16f, dark, surface))
             .glassSheen(dark)
-            .glassEdge(shape = barShape, edgeAlpha = 0.85f)
+            .glassEdge(shape = barShape, edgeAlpha = 0.55f)
     }
 
     Box(
@@ -1500,90 +1499,18 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
             modifier = Modifier
                 .tourAnchor("tab.bar")
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(58.dp)
                 .then(material)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val cell = maxWidth / Tab.entries.size
 
-                // 唯一一颗胶囊的横坐标：弹簧跟随，位移不用 padding（负数会崩）
-                val pillX by animateDpAsState(
-                    targetValue = cell * current,
-                    animationSpec = springOf(damping = 0.72f, stiffness = 380f),
-                    label = "barPillX",
-                )
-                // 经典底栏沿用独立的拉伸动画。液态胶囊的形变与高光跟随自身位移。
-                val stretch = remember { Animatable(0f) }
-                var firstLayout by remember { mutableStateOf(true) }
                 val haptics = LocalHapticFeedback.current
                 LaunchedEffect(current) {
-                    if (firstLayout) {
-                        firstLayout = false
-                        return@LaunchedEffect
-                    }
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (liquid) return@LaunchedEffect
-                    stretch.snapTo(0f)
-                    stretch.animateTo(
-                        targetValue = 0.26f,
-                        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-                    )
-                    stretch.animateTo(
-                        targetValue = 0f,
-                        animationSpec = springOf(damping = 0.42f, stiffness = 460f),
-                    )
-                }
-                val pillHeight = 58.dp
-
-                if (!liquid) {
-                    // 尾迹：拉丝方向后方留一层很淡的强调色，给「液体被拖着走」补一口气
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (pillX + ((cell * 0.18f) * -stretch.value * 6f)).roundToPx(),
-                                    y = ((64.dp - pillHeight) / 2f).roundToPx(),
-                                )
-                            }
-                            .width(cell)
-                            .height(pillHeight)
-                            .graphicsLayer {
-                                scaleX = 1f + stretch.value * 1.9f
-                                scaleY = 1f - stretch.value * 0.30f
-                                alpha = (stretch.value * 2.2f).coerceIn(0f, 0.34f)
-                            }
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, primary.copy(alpha = 0.35f), Color.Transparent),
-                                ),
-                                RoundedCornerShape(29.dp),
-                            ),
-                    )
                 }
 
-                if (!liquid) {
-                    val pillShape = RoundedCornerShape(29.dp)
-                    val pillModifier = Modifier
-                        .offset { IntOffset(pillX.roundToPx(), ((64.dp - pillHeight) / 2f).roundToPx()) }
-                        .width(cell)
-                        .height(pillHeight)
-                        .graphicsLayer {
-                            scaleX = 1f + stretch.value
-                            scaleY = 1f - stretch.value * 0.28f
-                        }
-                    LiquidGlassSurface(
-                        modifier = pillModifier,
-                        shape = pillShape,
-                        tint = if (dark) Color(0xFF2A3430) else Color.White,
-                        tintAlpha = if (dark) 0.20f else 0.30f,
-                        elevation = 8.dp,
-                        glow = primary,
-                        edgeAlpha = 0.9f,
-                    ) {}
-                }
-
-                val navigation = if (liquid) Modifier.liquidTabIndicator(current, Tab.entries.size) else Modifier
-                Row(modifier = Modifier.fillMaxSize().then(navigation)) {
+                Row(modifier = Modifier.fillMaxSize()) {
                     Tab.entries.forEachIndexed { index, item ->
                         val selected = index == current
                         // 选中图标 1 → 1.08 → 1 的弹跳；切走时 Soft 落回
@@ -1615,18 +1542,11 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                                 contentDescription = item.label,
                                 tint = tint,
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(26.dp)
                                     .graphicsLayer {
                                         scaleX = iconPop.value
                                         scaleY = iconPop.value
                                     },
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                item.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tint,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         }
                     }
