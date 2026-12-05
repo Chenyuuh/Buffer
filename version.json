@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 70,
-  "versionName": "5.1.6",
+  "versionCode": 71,
+  "versionName": "5.1.7",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.6/Buffer-5.1.6.apk",
-  "sha256": "dbc543e717d43759eb9f04d17a6bbb94857b91ff783e9674511f46695cc5ec46",
-  "sizeBytes": 20704861,
-  "notes": ["Buffer v5.1.6：简化时辰壁纸，统一弹窗动效，修复习惯按钮"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.6"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.7/Buffer-5.1.7.apk",
+  "sha256": "cd709751ad9ee3f9c37701c53c0b66649158000723da9b1ab4ed9282d3e3ab3a",
+  "sizeBytes": 20688477,
+  "notes": ["fix: 一句话弹窗接入统一转场、去除说明性小字，发布 5.1.7 (71)"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.7"
 }
