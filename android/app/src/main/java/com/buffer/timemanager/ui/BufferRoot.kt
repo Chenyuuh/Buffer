@@ -110,6 +110,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -783,6 +784,7 @@ fun BufferRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(inner)
+                .padding(bottom = if (LocalUIStyle.current == UIStyle.LIQUID) 20.dp else 0.dp)
                 .consumeWindowInsets(inner)
                 .graphicsLayer { alpha = if (hasDialogMotion) 1f else sceneAlpha }
                 .glassBlurBehind(contentBlur && !liquidStyle, radiusDp = 14f, animated = false),
@@ -1466,29 +1468,20 @@ private fun AddChoiceRow(
     }
 }
 
-/**
- * 悬浮胶囊底栏：左右各 16dp、距底 12dp、高 64dp、圆角 32dp。
- * 选中态只有**一颗**玻璃胶囊：位置由弹簧驱动，滑动过程中拉宽、圆角略增，
- * 停下后回落成整格宽 —— 视觉上像胶囊在 tab 之间「流」过去。
- * tab 自己不再画背景，只负责变色 + 图标弹跳 + 按压缩放。
- */
+/** 经典模式保留原来的导航：整条玻璃底板 + 图标下小字 + 选中胶囊。 */
 @Composable
-private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
+private fun ClassicBottomBar(current: Int, onChange: (Int) -> Unit) {
     val dark = LocalIsDarkTheme.current
     val barShape = RoundedCornerShape(32.dp)
     val surface = MaterialTheme.colorScheme.surface
     val primary = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.onSurfaceVariant
-    val liquid = LocalUIStyle.current == UIStyle.LIQUID
-    val material = if (liquid) {
-        Modifier.liquidMaterial(barShape, opacity = 0.20f, edgeAlpha = 0.75f)
-    } else {
-        Modifier.softShadow(barShape, 10.dp)
-            .clip(barShape)
-            .background(glassFillBrush(0.16f, dark, surface))
-            .glassSheen(dark)
-            .glassEdge(shape = barShape, edgeAlpha = 0.55f)
-    }
+    val material = Modifier
+        .softShadow(barShape, 20.dp)
+        .clip(barShape)
+        .background(glassFillBrush(0.34f, dark, surface))
+        .glassSheen(dark)
+        .glassEdge(shape = barShape, edgeAlpha = 0.85f)
 
     Box(
         modifier = Modifier
@@ -1499,35 +1492,35 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
             modifier = Modifier
                 .tourAnchor("tab.bar")
                 .fillMaxWidth()
-                .height(58.dp)
+                .height(68.dp)
                 .then(material)
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val cell = maxWidth / Tab.entries.size
-
-                val haptics = LocalHapticFeedback.current
-                LaunchedEffect(current) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-
+                val pillWidth = 62.dp
+                val pillLeft = cell * current + (cell - pillWidth) / 2
+                val left by animateDpAsState(
+                    targetValue = pillLeft,
+                    animationSpec = springOf(damping = 0.62f, stiffness = 380f),
+                    label = "classicTabPill",
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = left)
+                        .align(Alignment.CenterStart)
+                        .width(pillWidth)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(surface.copy(alpha = if (dark) 0.30f else 0.52f))
+                        .glassEdge(shape = RoundedCornerShape(26.dp), edgeAlpha = 0.55f)
+                )
                 Row(modifier = Modifier.fillMaxSize()) {
                     Tab.entries.forEachIndexed { index, item ->
                         val selected = index == current
-                        // 选中图标 1 → 1.08 → 1 的弹跳；切走时 Soft 落回
-                        val iconPop = remember { Animatable(1f) }
-                        LaunchedEffect(selected) {
-                            if (selected) {
-                                iconPop.animateTo(1.08f, springOf(damping = 0.38f, stiffness = 640f))
-                                iconPop.animateTo(1f, springOf(damping = 0.38f, stiffness = 640f))
-                            } else {
-                                iconPop.animateTo(1f, Motion.Soft)
-                            }
-                        }
-                        // 颜色跟着胶囊走：180ms 过渡，不做瞬切
                         val tint by animateColorAsState(
-                            targetValue = if (selected) primary else inactive.copy(alpha = if (liquid) 0.82f else 0.55f),
+                            targetValue = if (selected) primary else inactive.copy(alpha = 0.55f),
                             animationSpec = tween(durationMillis = 180),
-                            label = "tabTint",
+                            label = "classicTabTint",
                         )
                         Column(
                             modifier = Modifier
@@ -1537,19 +1530,155 @@ private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                item.icon,
-                                contentDescription = item.label,
-                                tint = tint,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconPop.value
-                                        scaleY = iconPop.value
-                                    },
+                            Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                item.label,
+                                color = tint,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BufferBottomBar(current: Int, onChange: (Int) -> Unit) {
+    if (LocalUIStyle.current == UIStyle.LIQUID) {
+        LiquidBottomBar(current, onChange)
+    } else {
+        ClassicBottomBar(current, onChange)
+    }
+}
+
+/**
+ * 悬浮胶囊底栏：左右各 16dp、高 58dp，没有整条底板。
+ * 选中态只有一颗玻璃胶囊，切换时弹簧滑动 + 轻微拉长再回弹。
+ */
+@Composable
+private fun LiquidBottomBar(current: Int, onChange: (Int) -> Unit) {
+    val dark = LocalIsDarkTheme.current
+    val liquid = true
+    val primary = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+    val inactive = MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = RoundedCornerShape(26.dp)
+    val haptics = LocalHapticFeedback.current
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .tourAnchor("tab.bar")
+            .fillMaxWidth()
+            .height(58.dp)
+            .padding(horizontal = 16.dp)
+    ) {
+        val cell = maxWidth / Tab.entries.size
+        val pillWidth = 62.dp
+        val restLeft = cell * current + (cell - pillWidth) / 2
+
+        // 液态玻璃只跟着“当前 tab”走，没有整条底板；切换时先拉长再回弹
+        // 主胶囊慢一点、尾巴更慢：两颗之间自然拉开一条液态的带子
+        val lead by animateDpAsState(
+            targetValue = restLeft,
+            animationSpec = springOf(damping = 0.80f, stiffness = 190f),
+            label = "tabGlassLead",
+        )
+        val trail by animateDpAsState(
+            targetValue = restLeft,
+            animationSpec = springOf(damping = 0.58f, stiffness = 155f),
+            label = "tabGlassTrail",
+        )
+        val flow = remember { Animatable(1f) }
+        val density = LocalDensity.current
+        LaunchedEffect(current) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            flow.snapTo(1f)
+            flow.animateTo(1f, springOf(damping = 0.42f, stiffness = 460f))
+        }
+
+        val lagPx = with(density) { (lead - trail).toPx() }.let { kotlin.math.abs(it) }
+        val trailLeft = if (lead < trail) lead else trail
+        val trailWidth = pillWidth + (with(density) { lagPx.toDp() } * 0.75f).coerceAtMost(52.dp)
+        Box(
+            modifier = Modifier
+                .offset(x = trailLeft)
+                .align(Alignment.CenterStart)
+                .width(trailWidth)
+                .height(30.dp)
+                .alpha(0.26f)
+                .then(
+                    if (liquid) {
+                        Modifier.liquidMaterial(RoundedCornerShape(16.dp), opacity = 0.18f, edgeAlpha = 0.7f)
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(glassFillBrush(0.20f, dark, surface))
+                    }
+                )
+        )
+
+        Box(
+            modifier = Modifier
+                .offset(x = lead)
+                .align(Alignment.CenterStart)
+                .width(pillWidth)
+                .height(46.dp)
+                .graphicsLayer {
+                    scaleX = 1f + (lagPx / 260f).coerceAtMost(0.42f)
+                    scaleY = 1f - (scaleX - 1f) * 0.30f
+                }
+                .then(
+                    if (liquid) {
+                        Modifier.liquidMaterial(shape, opacity = 0.26f, edgeAlpha = 0.95f)
+                    } else {
+                        Modifier
+                            .softShadow(shape, 6.dp)
+                            .clip(shape)
+                            .background(glassFillBrush(0.42f, dark, surface))
+                            .glassEdge(shape = shape, edgeAlpha = 0.62f)
+                    }
+                )
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            Tab.entries.forEachIndexed { index, item ->
+                val selected = index == current
+                val iconPop = remember { Animatable(1f) }
+                LaunchedEffect(selected) {
+                    if (selected) {
+                        iconPop.animateTo(1.06f, springOf(damping = 0.38f, stiffness = 640f))
+                        iconPop.animateTo(1f, springOf(damping = 0.38f, stiffness = 640f))
+                    } else {
+                        iconPop.animateTo(1f, Motion.Soft)
+                    }
+                }
+                val tint by animateColorAsState(
+                    targetValue = if (selected) primary else inactive.copy(alpha = if (liquid) 0.78f else 0.52f),
+                    animationSpec = tween(durationMillis = 180),
+                    label = "tabTint",
+                )
+                Box(
+                    modifier = Modifier
+                        .width(cell)
+                        .fillMaxHeight()
+                        .tapScale { onChange(index) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        item.icon,
+                        contentDescription = item.label,
+                        tint = tint,
+                        modifier = Modifier
+                            .size(27.dp)
+                            .graphicsLayer {
+                                scaleX = iconPop.value
+                                scaleY = iconPop.value
+                            },
+                    )
                 }
             }
         }
@@ -1571,17 +1700,17 @@ private fun TabEntrance(tabIndex: Int, content: @Composable () -> Unit) {
         direction.intValue = if (tabIndex >= lastTab) 1 else -1
         lastTab = tabIndex
         progress.snapTo(0f)
-        progress.animateTo(1f, spring(dampingRatio = if (liquid) 0.85f else 0.72f, stiffness = 420f))
+        progress.animateTo(1f, spring(dampingRatio = if (liquid) 0.92f else 0.72f, stiffness = 240f))
     }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
                 val p = if (liquid) progress.value.coerceIn(0f, 1f) else progress.value
-                alpha = (p * 1.7f).coerceAtMost(1f)
-                scaleX = 0.985f + 0.015f * p
-                scaleY = 0.985f + 0.015f * p
-                translationX = direction.intValue * (1f - p) * (if (liquid) 17.dp else 26.dp).toPx()
+                alpha = (p * 1.6f).coerceAtMost(1f)
+                scaleX = 0.982f + 0.018f * p
+                scaleY = 0.982f + 0.018f * p
+                translationX = direction.intValue * (1f - p) * (if (liquid) 26.dp else 26.dp).toPx()
                 translationY = (1f - p) * 4.dp.toPx()
                 transformOrigin = TransformOrigin(0.5f, 0.55f)
             },
