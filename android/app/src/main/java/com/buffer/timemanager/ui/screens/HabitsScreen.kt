@@ -64,7 +64,7 @@ import com.buffer.timemanager.ui.components.liquidPress
 import com.buffer.timemanager.ui.tour.tourAnchor
 import androidx.compose.foundation.combinedClickable
 import com.buffer.timemanager.ui.sheets.BufferDialog
-import com.buffer.timemanager.ui.sheets.DialogPrimaryButton
+import com.buffer.timemanager.ui.sheets.LocalDialogDismiss
 import com.buffer.timemanager.ui.sheets.DialogSecondaryButton
 import com.buffer.timemanager.ui.sheets.DialogTextButton
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
@@ -664,26 +664,11 @@ fun HabitEditorDialog(
     BufferDialog(
         onDismiss = onDismiss,
         title = "新建习惯",
-
         actions = {
-            DialogPrimaryButton(text = "添加", enabled = name.isNotBlank()) {
-                onSave(
-                    Habit(
-                        name = name.trim(),
-                        emoji = emoji,
-                        color = color,
-                        dailyGoal = if (customMode) {
-                            customGoal.toIntOrNull()?.coerceIn(1, 99) ?: 1
-                        } else {
-                            goal
-                        },
-                    )
-                )
-            }
             LiquidActionRow {
                 LiquidActionButton(
                     text = "取消",
-                    onClick = onDismiss,
+                    onClick = LocalDialogDismiss.current ?: onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 LiquidActionButton(

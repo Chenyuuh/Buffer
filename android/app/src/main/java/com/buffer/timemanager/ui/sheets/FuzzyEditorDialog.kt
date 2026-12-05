@@ -31,9 +31,9 @@ import com.buffer.timemanager.domain.weekday
 import com.buffer.timemanager.domain.windowText
 import com.buffer.timemanager.ui.components.BufferTextField
 import com.buffer.timemanager.ui.components.LiquidActionButton
+import com.buffer.timemanager.ui.components.ChipRow
 import com.buffer.timemanager.ui.components.LiquidActionRow
 import com.buffer.timemanager.ui.components.TapAnchor
-import com.buffer.timemanager.ui.components.ChipRow
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.components.TagSelector
 import com.buffer.timemanager.ui.components.WaterLevelCard
@@ -103,7 +103,7 @@ fun FuzzyEditorDialog(
         onDismiss = onDismiss,
         anchor = anchor,
         title = if (isNew) "新建缓冲事项" else "编辑缓冲事项",
-        subtitle = "给一个时间窗口，窗口里哪天做都行",
+        titleTrailing = { DialogCloseButton(onDismiss) },
         actions = {
             DialogPrimaryButton(
                 text = if (isNew) "放进缓冲池" else "保存修改",
@@ -115,36 +115,32 @@ fun FuzzyEditorDialog(
                     }
                 },
             )
-            Spacer(Modifier.height(10.dp))
-            // 次级操作排成等宽一行：删除 / 完成 / 取消，不再各自缩成小胶囊
-            LiquidActionRow {
-                if (onDelete != null) {
-                    LiquidActionButton(
-                        text = "删除",
-                        destructive = true,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onDelete()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+            if (onDelete != null || (onComplete != null && !done)) {
+                Spacer(Modifier.height(10.dp))
+                LiquidActionRow {
+                    if (onDelete != null) {
+                        LiquidActionButton(
+                            text = "删除",
+                            destructive = true,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onDelete()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (onComplete != null && !done) {
+                        LiquidActionButton(
+                            text = "完成了",
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onComplete(tagId)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
                 }
-                if (onComplete != null && !done) {
-                    LiquidActionButton(
-                        text = "完成了",
-                        filled = true,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onComplete(tagId)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                LiquidActionButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                )
             }
         },
     ) {
@@ -152,13 +148,14 @@ fun FuzzyEditorDialog(
             BufferTextField(
                 value = title,
                 onValueChange = { title = it },
-                placeholder = "要做什么？例如：把换季衣服收拾了",
+                placeholder = "事项标题",
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MaterialTheme.typography.titleSmall,
+                prominent = true,
             )
 
             Spacer(Modifier.height(10.dp))
-            DialogFieldLabel("多久之内弄完？（说个大概）")
+            DialogFieldLabel("预计用时")
             Spacer(Modifier.height(6.dp))
             BufferTextField(
                 value = spanText,
@@ -170,16 +167,20 @@ fun FuzzyEditorDialog(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(6.dp))
-            ChipRow {
-                FuzzyParser.presets.forEach { preset ->
-                    PillButton(
-                        text = preset.first,
-                        selected = false,
-                        onClick = {
-                            spanText = preset.first
-                            FuzzyParser.presetSpan(preset.first, today)?.let { applySpan(it) }
-                        },
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FuzzyParser.presets.chunked(3).forEach { line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        line.forEach { preset ->
+                            PillButton(
+                                text = preset.first,
+                                selected = spanText == preset.first,
+                                onClick = {
+                                    spanText = preset.first
+                                    FuzzyParser.presetSpan(preset.first, today)?.let { applySpan(it) }
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -209,21 +210,10 @@ fun FuzzyEditorDialog(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = windowText(earliest, latest),
+                text = if (targetDay > today.toEpochDay())
+                    "预计${LocalDate.ofEpochDay(targetDay).monthDay()} · 共${totalDays}天"
+                else "共${totalDays}天",
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (latest < today.toEpochDay()) {
-                    "这个窗口已经过去了，完成后会归档，不会标红"
-                } else if (targetDay > today.toEpochDay()) {
-                    "期望在 ${LocalDate.ofEpochDay(targetDay).monthDay()} 前后完成 · 共 $totalDays 天"
-                } else {
-                    "共 $totalDays 天 · 窗口里哪天做都行"
-                },
-                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
@@ -252,38 +242,40 @@ fun FuzzyEditorDialog(
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
-            DialogFieldLabel("标签")
-            Spacer(Modifier.height(6.dp))
-            TagSelector(tags = tags, selectedId = tagId, onSelect = { tagId = it })
+            Spacer(Modifier.height(8.dp))
+            DialogEditorOptions {
+                DialogFieldLabel("标签")
+                Spacer(Modifier.height(6.dp))
+                TagSelector(tags = tags, selectedId = tagId, onSelect = { tagId = it })
 
-            Spacer(Modifier.height(12.dp))
-            BufferTextField(
-                value = note,
-                onValueChange = { note = it },
-                placeholder = "备注：为什么做、做到什么程度算完",
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = false,
-            )
-
-            if (base != null) {
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "现在的情况：${urgencyOf(base, today).stage.hint}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                BufferTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    placeholder = "添加备注",
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = false,
                 )
-                if (onPostpone != null && !done) {
-                    Spacer(Modifier.height(8.dp))
+
+                if (base != null) {
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "实在做不完就整体往后挪，不算失败",
+                        text = "现在的情况：${urgencyOf(base, today).stage.hint}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    ChipRow {
-                        listOf(7 to "推迟一周", 14 to "推迟两周", 30 to "推迟一月").forEach { (days, label) ->
-                            PillButton(text = label, onClick = { onPostpone(days) })
+                    if (onPostpone != null && !done) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "实在做不完就整体往后挪，不算失败",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        ChipRow {
+                            listOf(7 to "推迟一周", 14 to "推迟两周", 30 to "推迟一月").forEach { (days, label) ->
+                                PillButton(text = label, onClick = { onPostpone(days) })
+                            }
                         }
                     }
                 }

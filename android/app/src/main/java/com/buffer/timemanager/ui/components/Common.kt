@@ -507,12 +507,12 @@ fun BufferCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dark = LocalIsDarkTheme.current
-    // 液态模式：版式、内边距、状态全不变，只把「实心面」换成 iOS 磨砂玻璃。
+    // 液态模式的内容卡只在边缘成形，保留时辰背景。
     if (showGlass && LocalUIStyle.current == UIStyle.LIQUID) {
         Column(
             modifier = modifier
                 .then(if (onClick != null) Modifier.tapScale(onClick = onClick) else Modifier)
-                .liquidMaterial(shape, opacity = 0.38f, elevation = minOf(elevation, 6.dp), edgeAlpha = 0.58f)
+                .liquidMaterial(shape, opacity = 0.055f, edgeAlpha = 1.22f)
                 .padding(contentPadding.dp),
             content = content,
         )
@@ -844,6 +844,7 @@ fun BufferTextField(
     textAlign: TextAlign = TextAlign.Start,
     onFocusChanged: ((Boolean) -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    prominent: Boolean = false,
 ) {
     val dark = LocalIsDarkTheme.current
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
@@ -870,9 +871,10 @@ fun BufferTextField(
     // 字号/行高/字形内边距全部显式写死，且**键盘态与常态完全一致**：
     // Android 的 includeFontPadding 默认 true，会在字形上下各留一截，
     // 正是「只显示半个字」的元凶；关掉它再配 20sp 行高，字形盒子最小且可预测。
+    val prominentInk = MaterialTheme.colorScheme.onSurface
     val fieldTextStyle = textStyle.copy(
-        fontSize = 16.sp,
-        lineHeight = 20.sp,
+        fontSize = if (prominent) 23.sp else 16.sp,
+        lineHeight = if (prominent) 30.sp else 20.sp,
         platformStyle = PlatformTextStyle(includeFontPadding = false),
         textAlign = textAlign,
         color = MaterialTheme.colorScheme.onSurface,
@@ -889,20 +891,38 @@ fun BufferTextField(
             .heightIn(min = 52.dp)
             // 外层不 clip：clip 会把字形超出圆角的部分切掉；
             // 圆角只由 background/border 的 shape 负责
-            .background(fill.copy(alpha = (fill.alpha + focusLift).coerceAtMost(1f)), PillShape)
-            .border(
-                width = 0.5.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.04f))
-                ),
-                shape = PillShape
+                        .then(
+                if (!prominent) Modifier
+                else Modifier.drawBehind {
+                    val y = size.height - 0.5.dp.toPx()
+                    drawLine(
+                        color = prominentInk.copy(alpha = if (focused) 0.55f else 0.20f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = if (focused) 1.4.dp.toPx() else 1.dp.toPx(),
+                    )
+                },
+            )
+            .then(if (prominent) Modifier else Modifier.background(
+                fill.copy(alpha = (fill.alpha + focusLift).coerceAtMost(1f)), PillShape,
+            ))
+            .then(
+                if (prominent) Modifier
+                else if (liquid) Modifier.glassEdge(PillShape, edgeAlpha = if (focused) 1.32f else 0.75f)
+                else Modifier.border(
+                    width = 0.5.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.04f))
+                    ),
+                    shape = PillShape,
+                )
             ),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = if (prominent) 2.dp else 16.dp, vertical = 6.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty()) {

@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.buffer.timemanager.data.Tag
 import com.buffer.timemanager.ui.components.BufferTextField
 import com.buffer.timemanager.ui.components.DurationPicker
-import com.buffer.timemanager.ui.components.LiquidActionButton
 import com.buffer.timemanager.ui.components.LogTagPicker
 import com.buffer.timemanager.ui.components.TapAnchor
 
@@ -58,7 +57,7 @@ fun LogDialog(
         onDismiss = onDismiss,
         anchor = anchor,
         title = "记一笔",
-        subtitle = "做完了什么、大概花了多久",
+        titleTrailing = { DialogCloseButton(onDismiss) },
         actions = {
             DialogPrimaryButton(
                 text = "记下来",
@@ -70,20 +69,16 @@ fun LogDialog(
                     }
                 },
             )
-            Spacer(Modifier.height(10.dp))
-            LiquidActionButton(
-                text = "先不记",
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-            )
+
         },
     ) {
         BufferTextField(
             value = content,
             onValueChange = { content = it },
-            placeholder = "做了什么？例如：把周报写完",
+            placeholder = "做了什么？",
             modifier = Modifier.fillMaxWidth(),
             textStyle = MaterialTheme.typography.titleSmall,
+            prominent = true,
         )
         Spacer(Modifier.height(14.dp))
         DialogFieldLabel("花了多久")

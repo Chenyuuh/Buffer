@@ -1,15 +1,30 @@
 package com.buffer.timemanager.ui.sheets
 
+import com.buffer.timemanager.ui.liquid.liquidMaterial
+import com.buffer.timemanager.ui.components.LiquidIconButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.Icons
 import android.os.Build
+import android.os.SystemClock
+import androidx.core.view.WindowCompat
 import android.view.Gravity
 import android.view.ViewGroup
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -33,6 +48,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +65,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -80,6 +107,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 
+
+internal val LocalLiquidDialogScene = compositionLocalOf<LiquidDialogScene?> { null }
+internal val LocalDialogDismiss = compositionLocalOf<(() -> Unit)?> { null }
+
+internal class LiquidDialogScene {
+    val dialogs = mutableStateListOf<State<Float>>()
+    private var tap: Offset? = null
+    private var tapTime = 0L
+
+    fun recordTap(position: Offset) {
+        tap = position
+        tapTime = SystemClock.uptimeMillis()
+    }
+
+    fun takeTap(): Offset? {
+        val position = tap
+        tap = null
+        return position?.takeIf { SystemClock.uptimeMillis() - tapTime < 500L }
+    }
+}
+
+private val DialogEnter = tween<Float>(360, easing = CubicBezierEasing(0.20f, 0.72f, 0.30f, 1f))
+private val DialogExit = tween<Float>(280, easing = CubicBezierEasing(0.42f, 0f, 0.80f, 0.55f))
 
 /**
  * 所有弹层的统一外壳：**居中**弹窗（不再是底部 sheet）。
@@ -128,7 +178,7 @@ fun BufferDialog(
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val effectiveScrim = when {
         scrimAlpha > 0f -> scrimAlpha
-        liquid -> if (blurSupported) 0.14f else 0.32f
+        liquid -> 0.05f
         blurSupported -> 0.44f
         else -> 0.55f
     }
@@ -142,16 +192,30 @@ fun BufferDialog(
     var shown by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { shown = true }
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    val scene = LocalLiquidDialogScene.current.takeIf { liquid }
+    val progress = remember { Animatable(0f) }
+    val progressState = remember(progress) { progress.asState() }
+    val touchOrigin = remember(scene) { scene?.takeTap() }
+    val replacesDialog = remember(scene) { (scene?.dialogs?.lastOrNull()?.value ?: 0f) >= 0.70f }
+    val sceneProgress = remember(progressState, replacesDialog) {
+        derivedStateOf { if (replacesDialog && !closing) 1f else progressState.value }
+    }
+    DisposableEffect(scene, sceneProgress) {
+        scene?.dialogs?.add(sceneProgress)
+        onDispose { scene?.dialogs?.remove(sceneProgress) }
+    }
+    LaunchedEffect(liquid) {
+        shown = true
+        if (liquid) progress.animateTo(1f, DialogEnter)
+    }
 
-    // 退场：先让 scale/alpha 走到 0.92 / 0，再真的把弹窗交给调用方关掉。
     val requestClose: () -> Unit = {
         if (!closing && dismissable) {
             closing = true
             scope.launch {
-                // 反向错峰退场最多占 36ms，120ms 后准时交还给调用方
-                delay(120)
-                onDismiss()
+                if (liquid) progress.animateTo(0f, DialogExit) else delay(150)
+                currentDismiss()
             }
         }
     }
@@ -167,74 +231,38 @@ fun BufferDialog(
     ) {
         // 把 Dialog 窗口铺满整屏，否则 fillMaxSize() 只等于 wrap-content 窗口
         FullScreenWindow(liquid = liquid)
-        // 弹窗活着期间：下层整页模糊 + 所有循环动画停掉，关掉后自动恢复。
         HoldStillness()
 
-        // 入场比原来的 620 慢一档：先让背景模糊落定，再让卡片「浮」上来。
-        // 只动 scale / alpha / translationY，不触发布局，每一帧都留在 RenderThread。
-        val scale by animateFloatAsState(
-            targetValue = when {
-                closing -> 0.96f
-                shown -> 1f
-                else -> if (liquid) 0.96f else 0.92f
-            },
-            animationSpec = if (closing) {
-                tween(150)
-            } else if (liquid) {
-                spring(dampingRatio = 0.84f, stiffness = 350f)
-            } else {
-                spring(dampingRatio = 0.74f, stiffness = 320f)
-            },
+        val scale = if (liquid) null else animateFloatAsState(
+            targetValue = if (closing) 0.96f else if (shown) 1f else 0.92f,
+            animationSpec = if (closing) tween(150) else spring(dampingRatio = 0.74f, stiffness = 320f),
             label = "dialogScale",
         )
-        val fade by animateFloatAsState(
+        val fade = if (liquid) null else animateFloatAsState(
             targetValue = if (closing || !shown) 0f else 1f,
-            animationSpec = tween(when {
-                liquid && closing -> 120
-                closing -> 150
-                liquid -> 210
-                else -> 280
-            }),
+            animationSpec = tween(if (closing) 150 else 280),
             label = "dialogAlpha",
         )
-        val rise by animateDpAsState(
-            targetValue = if (liquid || (shown && !closing)) 0.dp else 14.dp,
-            animationSpec = if (closing) {
-                tween(150)
-            } else {
-                spring(dampingRatio = 0.78f, stiffness = 300f)
-            },
+        val rise = if (liquid) null else animateDpAsState(
+            targetValue = if (shown && !closing) 0.dp else 14.dp,
+            animationSpec = if (closing) tween(150) else spring(dampingRatio = 0.78f, stiffness = 300f),
             label = "dialogRise",
         )
+        var panel by remember { mutableStateOf<Rect?>(null) }
+        val latestClose by rememberUpdatedState(requestClose)
+        val outsideTap = if (dismissable) Modifier.pointerInput(Unit) {
+            detectTapGestures { point ->
+                if (panel?.contains(point) == false) latestClose()
+            }
+        } else Modifier
 
-        // 弹放在窗口里的位置：只用来算 transformOrigin，首帧还没布局时用 0.5 兜底
-        var boxLeft by remember { mutableStateOf(0f) }
-        var boxTop by remember { mutableStateOf(0f) }
-        var boxWidth by remember { mutableStateOf(0f) }
-        var boxHeight by remember { mutableStateOf(0f) }
-
-        val ax = anchor?.offset?.x
-        val ay = anchor?.offset?.y
-        // 防御 NaN/Infinity：coerceIn 遇到 NaN 会原样返回 NaN，交给 graphicsLayer 会直接崩
-        val originX = if (ax != null && ax.isFinite() && boxWidth > 1f) {
-            val f = (ax - boxLeft) / boxWidth
-            if (f.isFinite()) f.coerceIn(0f, 1f) else 0.5f
-        } else {
-            0.5f
-        }
-        val originY = if (ay != null && ay.isFinite() && boxHeight > 1f) {
-            val f = (ay - boxTop) / boxHeight
-            if (f.isFinite()) f.coerceIn(0f, 1f) else 0.5f
-        } else {
-            0.5f
-        }
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            // 遮罩：铺满整个窗口（不跟着 24dp 内边距缩），和弹窗一起淡入淡出
+        CompositionLocalProvider(LocalDialogDismiss provides requestClose) {
+        Box(modifier = Modifier.fillMaxSize().then(outsideTap)) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = effectiveScrim * fade))
+                modifier = Modifier.fillMaxSize().drawBehind {
+                    val fraction = if (liquid) progress.value else fade!!.value
+                    drawRect(Color.Black.copy(alpha = effectiveScrim * fraction))
+                },
             )
             Box(
                 modifier = Modifier
@@ -253,19 +281,36 @@ fun BufferDialog(
                     .heightIn(max = maxHeight)
                     .onGloballyPositioned { coords ->
                         val pos = coords.positionInWindow()
-                        boxLeft = pos.x
-                        boxTop = pos.y
-                        boxWidth = coords.size.width.toFloat()
-                        boxHeight = coords.size.height.toFloat()
+                        if (pos.x.isFinite() && pos.y.isFinite()) {
+                            panel = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
+                        }
                     },
             ) {
             LiquidGlassSurface(
                 modifier = Modifier.fillMaxWidth().graphicsLayer {
-                    transformOrigin = TransformOrigin(originX, originY)
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = fade
-                    translationY = if (liquid) 10.dp.toPx() * (1f - fade) else rise.toPx()
+                    val bounds = panel
+                    if (liquid) {
+                        val fraction = progress.value
+                        val travel = 1f - fraction
+                        scaleX = 0.18f + 0.82f * fraction
+                        scaleY = 0.13f + 0.87f * fraction
+                        alpha = if (bounds == null) 0f else (fraction * 4f).coerceAtMost(1f)
+                        if (touchOrigin != null && bounds != null) {
+                            translationX = (touchOrigin.x - bounds.center.x) * travel
+                            translationY = (touchOrigin.y - bounds.center.y) * travel
+                        }
+                    } else {
+                        if (anchor?.ready == true && bounds != null && bounds.width > 1f && bounds.height > 1f) {
+                            transformOrigin = TransformOrigin(
+                                ((anchor.offset.x - bounds.left) / bounds.width).coerceIn(0f, 1f),
+                                ((anchor.offset.y - bounds.top) / bounds.height).coerceIn(0f, 1f),
+                            )
+                        }
+                        scaleX = scale!!.value
+                        scaleY = scale.value
+                        alpha = fade!!.value
+                        translationY = rise!!.value.toPx()
+                    }
                 },
                 shape = DialogShape,
                 tintAlpha = 0.20f,
@@ -298,7 +343,8 @@ fun BufferDialog(
                                 .fillMaxWidth()
                                 .padding(horizontal = 22.dp)
                                 .padding(top = 20.dp, bottom = 2.dp)
-                                .dialogChild(0, shown, closing),
+                                .then(if (liquid) Modifier.liquidDialogChild(0, progressState)
+                                    else Modifier.dialogChild(0, shown, closing)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -317,7 +363,8 @@ fun BufferDialog(
                             .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 22.dp)
-                            .dialogChild(1, shown, closing)
+                            .then(if (liquid) Modifier.liquidDialogChild(1, progressState)
+                                    else Modifier.dialogChild(1, shown, closing))
                     ) {
                         Spacer(Modifier.height(if (title != null) 10.dp else 20.dp))
                         content()
@@ -330,7 +377,8 @@ fun BufferDialog(
                             modifier = Modifier
                                 .padding(horizontal = 22.dp)
                                 .padding(bottom = 10.dp)
-                                .dialogChild(2, shown, closing)
+                                .then(if (liquid) Modifier.liquidDialogChild(2, progressState)
+                                    else Modifier.dialogChild(2, shown, closing))
                         ) {
                             // 「取消」不再贴底：与内容留 20dp
                             Spacer(Modifier.height(20.dp))
@@ -344,7 +392,14 @@ fun BufferDialog(
             }
             }
         }
+        }
     }
+}
+
+private fun Modifier.liquidDialogChild(index: Int, progress: State<Float>): Modifier = graphicsLayer {
+    val content = ((progress.value - (0.28f + index * 0.10f)) / 0.42f).coerceIn(0f, 1f)
+    alpha = content
+    translationY = 8.dp.toPx() * (1f - content)
 }
 
 /**
@@ -388,11 +443,15 @@ private fun Modifier.dialogChild(index: Int, shown: Boolean, closing: Boolean): 
 @Composable
 private fun FullScreenWindow(liquid: Boolean = false) {
     val view = LocalView.current
+    val dark = LocalIsDarkTheme.current
     if (view.isInEditMode) return
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
         // 液态模式连系统窗口那一层默认的 dim 也关掉，只留 12 档背景本来的颜色。
-        if (liquid) window.setDimAmount(0f)
+        if (liquid) {
+            window.setDimAmount(0f)
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark
+        }
         window.setGravity(Gravity.CENTER)
         window.setLayout(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -404,10 +463,11 @@ private fun FullScreenWindow(liquid: Boolean = false) {
 /** 弹窗标题：22sp Bold，副标题 13sp。 */
 @Composable
 fun DialogHeading(title: String, subtitle: String? = null) {
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
     val dark = LocalIsDarkTheme.current
     Text(
         text = title,
-        style = MaterialTheme.typography.headlineSmall.copy(
+        style = if (liquid) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall.copy(
             shadow = Shadow(
                 color = Color.Black.copy(alpha = if (dark) 0.22f else 0.08f),
                 blurRadius = 6f,
@@ -427,6 +487,29 @@ fun DialogHeading(title: String, subtitle: String? = null) {
     }
 }
 
+@Composable
+fun DialogCloseButton(onClick: () -> Unit) {
+    LiquidIconButton(onClick = LocalDialogDismiss.current ?: onClick, modifier = Modifier.size(40.dp)) {
+        Icon(Icons.Rounded.Close, "关闭", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun DialogEditorOptions(content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().tapScale { expanded = !expanded }
+            .padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("更多选项", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface)
+        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            if (expanded) "收起选项" else "展开选项", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (expanded) Column(content = content)
+}
+
 /**
  * 弹窗里的行内小标签（「提前提醒」「重复」「标签」「花了多久」…）。
  *
@@ -437,7 +520,8 @@ fun DialogHeading(title: String, subtitle: String? = null) {
 fun DialogFieldLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = if (LocalUIStyle.current == UIStyle.LIQUID) MaterialTheme.typography.titleSmall
+        else MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
@@ -461,43 +545,21 @@ fun DialogDateField(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .height(DialogDateFieldHeight)
-            .clip(PillShape)
-            .background(cs.surfaceVariant.copy(alpha = if (LocalUIStyle.current == UIStyle.LIQUID) 0.16f else 0.44f))
-            .glassHighlight(PillShape, strength = 0.5f)
-            .tapScale(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val material = if (liquid) Modifier.liquidMaterial(RoundedCornerShape(18.dp), opacity = 0.12f)
+    else Modifier.clip(PillShape).background(cs.surfaceVariant.copy(alpha = 0.44f))
+        .glassHighlight(PillShape, strength = 0.5f)
+    Column(
+        modifier = modifier.heightIn(min = DialogDateFieldHeight).tapScale(onClick = onClick)
+            .then(material).padding(horizontal = 13.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                lineHeight = 12.sp,
-                color = cs.onSurfaceVariant.copy(alpha = 0.75f),
-                maxLines = 1,
-            )
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = value,
-                    fontSize = 15.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = suffix,
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.8f),
-                    maxLines = 1,
-                )
-            }
-        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+        Text(
+            if (liquid) value else "$value $suffix",
+            style = if (liquid) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1,
+        )
     }
 }
 

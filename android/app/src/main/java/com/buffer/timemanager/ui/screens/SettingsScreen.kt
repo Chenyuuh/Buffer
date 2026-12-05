@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.buffer.timemanager.ui.components.LiquidTextButton
@@ -239,7 +240,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "液态玻璃会真的折射背景；低版本或大面积面板自动退回磨砂",
+                    text = "玻璃保留背景，底栏选中项在支持的设备上显示边缘折射",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -277,11 +278,21 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val accent = MaterialTheme.colorScheme.primary
+                    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+                    @OptIn(ExperimentalMaterial3Api::class)
                     androidx.compose.material3.Slider(
                         value = settings.glassOpacity,
                         onValueChange = { v -> scope.launch { store.setGlassOpacity(v) } },
                         valueRange = 0.2f..1f,
                         modifier = Modifier.fillMaxWidth(),
+                        thumb = { Box(Modifier.size(20.dp).background(accent, CircleShape)) },
+                        track = { state ->
+                            val fraction = ((state.value - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                            Box(Modifier.fillMaxWidth().height(4.dp).background(trackColor, CircleShape)) {
+                                Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(accent, CircleShape))
+                            }
+                        },
                     )
                 }
 

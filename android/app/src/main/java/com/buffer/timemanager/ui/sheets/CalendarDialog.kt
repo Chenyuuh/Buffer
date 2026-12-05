@@ -17,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
+import com.buffer.timemanager.ui.components.LiquidActionButton
+import com.buffer.timemanager.ui.components.LiquidActionRow
 import com.buffer.timemanager.ui.components.LiquidIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.buffer.timemanager.data.ExactEvent
 import com.buffer.timemanager.data.FuzzyEvent
@@ -65,8 +70,10 @@ fun MonthPickerDialog(
     BufferDialog(
         onDismiss = onDismiss,
         anchor = anchor,
-        title = "选日期",
-        subtitle = "${month.year} 年 ${month.monthValue} 月",
+        title = "${month.year}年${month.monthValue}月",
+        titleTrailing = {
+            MonthNavigation({ month = month.minusMonths(1) }, { month = month.plusMonths(1) })
+        },
         actions = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -86,12 +93,7 @@ fun MonthPickerDialog(
             }
         },
     ) {
-        MonthSwitcher(
-            month = month,
-            onPrev = { month = month.minusMonths(1) },
-            onNext = { month = month.plusMonths(1) },
-        )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         WeekLabelRow()
         MonthGrid(
             month = month,
@@ -103,23 +105,13 @@ fun MonthPickerDialog(
 }
 
 @Composable
-private fun MonthSwitcher(month: YearMonth, onPrev: () -> Unit, onNext: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        LiquidIconButton(onClick = onPrev, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MonthNavigation(onPrev: () -> Unit, onNext: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LiquidIconButton(onClick = onPrev, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Rounded.ChevronLeft, "上个月", tint = MaterialTheme.colorScheme.onSurface)
         }
-        Text(
-            text = "${month.year} 年 ${month.monthValue} 月",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        LiquidIconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        LiquidIconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Rounded.ChevronRight, "下个月", tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -131,8 +123,8 @@ private fun WeekLabelRow() {
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -158,7 +150,7 @@ private fun MonthGrid(
         list
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 5.dp)) {
         cells.chunked(7).forEach { week ->
             Row(modifier = Modifier.fillMaxWidth()) {
                 week.forEach { date ->
@@ -169,13 +161,14 @@ private fun MonthGrid(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (date == null) {
-                            Spacer(Modifier.size(38.dp))
+                            Spacer(Modifier.height(42.dp))
                         } else {
                             val isToday = date == today
                             val isSelected = date == selected
                             Column(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .fillMaxWidth()
+                                    .height(42.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
@@ -184,13 +177,21 @@ private fun MonthGrid(
                                             else -> androidx.compose.ui.graphics.Color.Transparent
                                         },
                                     )
+                                    .semantics {
+                                        contentDescription = "${date.monthValue}月${date.dayOfMonth}日"
+                                        stateDescription = listOfNotNull(
+                                            "今天".takeIf { isToday },
+                                            "有精确日程".takeIf { date in exactDates },
+                                            "有缓冲事项".takeIf { date in fuzzyDates },
+                                        ).joinToString("，")
+                                    }
                                     .tapScale { onPick(date) },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 Text(
                                     text = date.dayOfMonth.toString(),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = if (isToday || isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     color = when {
                                         isSelected -> MaterialTheme.colorScheme.onPrimary
@@ -198,12 +199,12 @@ private fun MonthGrid(
                                         else -> MaterialTheme.colorScheme.onSurface
                                     },
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(Modifier.height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                     if (date in exactDates) {
-                                        Dot(MaterialTheme.colorScheme.secondary)
+                                        Dot(if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.secondary)
                                     }
                                     if (date in fuzzyDates) {
-                                        Dot(MaterialTheme.colorScheme.primary)
+                                        Dot(if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -241,10 +242,8 @@ fun CalendarDialog(
     val active = remember(fuzzies) { fuzzies.filter { it.isActive() } }
 
     val exactDates = remember(exacts, month) {
-        exacts.mapNotNull { event ->
-            generateSequence(month.atDay(1)) { it.plusDays(1) }
-                .take(month.lengthOfMonth())
-                .firstOrNull { event.overlapsDay(it) }
+        (1..month.lengthOfMonth()).map(month::atDay).filter { date ->
+            exacts.any { it.overlapsDay(date) }
         }.toSet()
     }
     val fuzzyDates = remember(active, month) {
@@ -260,38 +259,32 @@ fun CalendarDialog(
     BufferDialog(
         onDismiss = onDismiss,
         anchor = anchor,
-        title = "日历",
-        subtitle = "蓝点＝精确日程，绿点＝缓冲窗口覆盖到这一天",
+        title = "${month.year}年${month.monthValue}月",
+        titleTrailing = {
+            MonthNavigation({ month = month.minusMonths(1) }, { month = month.plusMonths(1) })
+        },
         actions = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DialogTextButton(
+            LiquidActionRow {
+                LiquidActionButton(
                     text = "回到今天",
-                    color = MaterialTheme.colorScheme.primary,
                     onClick = { month = YearMonth.from(today) },
+                    filled = true,
+                    modifier = Modifier.weight(1f),
                 )
-                DialogTextButton(
+                LiquidActionButton(
                     text = "关闭",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onDismiss,
+                    onClick = LocalDialogDismiss.current ?: onDismiss,
+                    modifier = Modifier.weight(1f),
                 )
             }
         },
     ) {
-        MonthSwitcher(
-            month = month,
-            onPrev = { month = month.minusMonths(1) },
-            onNext = { month = month.plusMonths(1) },
-        )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         WeekLabelRow()
         MonthGrid(
             month = month,
             today = today,
-            selected = null,
+            selected = today,
             exactDates = exactDates,
             fuzzyDates = fuzzyDates,
             onPick = onPick,
@@ -314,8 +307,7 @@ fun DayScheduleDialog(
     BufferDialog(
         onDismiss = onDismiss,
         anchor = anchor,
-        title = "${day.monthValue} 月 ${day.dayOfMonth} 日",
-        subtitle = day.weekday(),
+        title = "${day.monthValue}月${day.dayOfMonth}日 ${day.weekday()}",
         actions = {
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buffer.timemanager.ui.liquid.liquidMaterial
+import com.buffer.timemanager.ui.theme.glassEdge
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.UIStyle
@@ -82,10 +84,10 @@ fun Modifier.liquidPress(
     LaunchedEffect(pressed) {
         if (pressed) {
             hasPressed = true
-            factor.animateTo(scale, spring(dampingRatio = 0.58f, stiffness = 720f))
+            factor.animateTo(scale, spring(dampingRatio = 0.62f, stiffness = 740f))
         } else if (hasPressed) {
             if (liquid) {
-                factor.animateTo(1f, spring(dampingRatio = 0.53f, stiffness = 580f))
+                factor.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 560f))
             } else {
                 factor.animateTo(1.045f, tween(90))
                 factor.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 420f))
@@ -96,7 +98,7 @@ fun Modifier.liquidPress(
     return this.graphicsLayer {
         val s = factor.value
         scaleX = s
-        scaleY = if (liquid) 1f + (s - 1f) * 0.62f else s
+        scaleY = if (liquid) 1f - (s - 1f) * 0.26f else s
     }
 }
 
@@ -127,7 +129,7 @@ fun LiquidTextButton(
     val pressed by interaction.collectIsPressedAsState()
 
     val tint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
         destructive -> MaterialTheme.colorScheme.error
         else -> accent
     }
@@ -135,7 +137,9 @@ fun LiquidTextButton(
     // 以前那圈 0.8dp 的灰/accent 描边在 28–32dp 的小按钮上会显得像贴纸，已去掉。
     val wash by animateColorAsState(
         targetValue = when {
-            !enabled -> tint.copy(alpha = 0.06f)
+            !enabled -> if (filled) {
+                if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.26f)
+            } else tint.copy(alpha = 0.09f)
             filled -> tint.copy(alpha = if (pressed) 0.98f else 0.92f)
             pressed -> tint.copy(alpha = if (dark) 0.20f else 0.16f)
             else -> tint.copy(alpha = if (dark) 0.11f else 0.08f)
@@ -144,8 +148,14 @@ fun LiquidTextButton(
         label = "liquidButtonWash",
     )
     val shape = CircleShape
-    val label = if (filled) MaterialTheme.colorScheme.onPrimary else tint
     val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val label = when {
+        !enabled -> if (filled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+        else tint.copy(alpha = 0.70f)
+        !filled -> tint
+        liquid -> if (tint.luminance() > 0.2f) Color(0xFF0B1421) else Color(0xFFF5FAFF)
+        else -> MaterialTheme.colorScheme.onPrimary
+    }
     val highlight = remember(liquid, dark, filled, enabled) {
         val alpha = when {
             !enabled && liquid -> 0.04f
@@ -166,7 +176,7 @@ fun LiquidTextButton(
             .liquidPress(interaction)
             .clip(shape)
             .background(wash)
-            .drawBehind { drawRect(highlight) }
+            .then(if (liquid) Modifier.glassEdge(shape, edgeAlpha = 0.92f) else Modifier.drawBehind { drawRect(highlight) })
             .then(if (liquid && enabled) Modifier.pressGlow(shape) else Modifier)
             .clickable(
                 interactionSource = interaction,
@@ -209,7 +219,7 @@ fun LiquidIconButton(
     Box(
         modifier = modifier
             .liquidPress(interaction, scale = 0.93f)
-            .liquidMaterial(CircleShape, opacity = 0.46f, elevation = 0.dp)
+            .liquidMaterial(CircleShape, opacity = 0.12f, edgeAlpha = 1.3f)
             .pressGlow(CircleShape)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,

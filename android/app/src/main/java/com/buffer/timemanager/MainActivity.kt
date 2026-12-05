@@ -29,6 +29,7 @@ import com.buffer.timemanager.ui.theme.BufferTheme
 import com.buffer.timemanager.ui.theme.uiStyleOf
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import com.buffer.timemanager.ui.theme.Effects
 import com.buffer.timemanager.ui.theme.PaintBackdrop
 import com.buffer.timemanager.ui.theme.UIStyle
@@ -108,6 +109,12 @@ class MainActivity : ComponentActivity() {
                 // 时段在它内部按 60 秒重算、smoothstep 交叉，页面本身一律透明。
                 val taps = remember { WaterTaps() }
                 val style = uiStyleOf(settings?.uiStyle)
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                }
                 // 弹层状态由 BufferRoot 回写：整个根节点（背景 + 内容）一起模糊，
                 // Dialog 在独立 window 里，不会被糊到。
                 val overlayOpen = remember { mutableStateOf(false) }
@@ -116,26 +123,13 @@ class MainActivity : ComponentActivity() {
                     animationSpec = tween(140),
                     label = "bgBlur",
                 )
-                Box(Modifier.fillMaxSize()) {
-                    // 只糊背景那一层。整棵根节点一起 blur 会把 QuickAdd / 随手记 / 引导
-                    // 这些「页面内弹层」也糊掉，看起来像点了没反应 —— 弹层永远留在模糊层之上。
-                    PaintBackdrop(
-                        Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (Build.VERSION.SDK_INT >= 31 && Effects.glassBlurEnabled) {
-                                    Modifier.blur(
-                                        if (style == UIStyle.LIQUID && overlayOpen.value) 10.dp else blurRadius,
-                                        edgeTreatment = BlurredEdgeTreatment.Unbounded,
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        dark = dark,
-                        taps = taps,
-                        paused = overlayOpen.value,
-                    )
+                val backdropModifier = if (style != UIStyle.LIQUID && Build.VERSION.SDK_INT >= 31 && Effects.glassBlurEnabled) {
+                    Modifier.blur(blurRadius, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                } else Modifier
+                LiquidBackdropHost(style == UIStyle.LIQUID, dark, paused = overlayOpen.value) {
+                    if (style != UIStyle.LIQUID) {
+                        PaintBackdrop(backdropModifier, dark = dark, taps = taps, paused = overlayOpen.value)
+                    }
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -156,8 +150,6 @@ class MainActivity : ComponentActivity() {
                             LocalGlassOpacity provides (settings?.glassOpacity ?: 0.82f),
                         ) {
                             BufferTheme(darkTheme = dark) {
-                              // 液态玻璃按窗口坐标采样这张全屏背景；经典风格下它只是多一层空转。
-                              LiquidBackdropHost {
                                 BufferRoot(
                                     container = applicationContext.appContainer,
                                     initialExactId = pendingExactId.value,
@@ -165,7 +157,6 @@ class MainActivity : ComponentActivity() {
                                     initialFocus = pendingFocus.value,
                                     overlayFlag = overlayOpen,
                                 )
-                              }
                             }
                         }
                     }

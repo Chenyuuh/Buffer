@@ -131,6 +131,9 @@ import com.buffer.timemanager.ui.theme.BufferBlue
 import com.buffer.timemanager.ui.theme.BufferGreen
 import com.buffer.timemanager.ui.theme.CardShape
 import com.buffer.timemanager.ui.theme.Effects
+import com.buffer.timemanager.ui.liquid.liquidMaterial
+import com.buffer.timemanager.ui.theme.LocalUIStyle
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
 import com.buffer.timemanager.ui.theme.springOf
 import com.buffer.timemanager.ui.theme.urgencyColor
@@ -712,13 +715,17 @@ private fun HeroToday(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val liquid = LocalUIStyle.current == UIStyle.LIQUID
+            val quickShape = RoundedCornerShape(24.dp)
+            val quickMaterial = if (liquid) {
+                Modifier.liquidMaterial(quickShape, opacity = 0.11f, edgeAlpha = 1.03f)
+            } else Modifier.clip(quickShape).background(cs.surface.copy(alpha = 0.62f))
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(cs.surface.copy(alpha = 0.62f))
-                    .clickable(onClick = onOpenQuickAdd)
+                    .then(quickMaterial)
+                    .then(if (liquid) Modifier.tapScale(onClick = onOpenQuickAdd) else Modifier.clickable(onClick = onOpenQuickAdd))
                     .tourAnchor("home.quickAdd")
                     .padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -756,10 +763,11 @@ private fun HeroToday(
                     },
             ) {
                 LiquidGlassSurface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize()
+                        .then(if (liquid) Modifier.background(cs.primary, CircleShape) else Modifier),
                     shape = CircleShape,
                     tint = cs.primary,
-                    tintAlpha = 0.90f,
+                    tintAlpha = if (liquid) 0f else 0.90f,
                     elevation = 18.dp,
                     glow = cs.primary,
                 ) {
@@ -1048,6 +1056,7 @@ private fun ExactCard(
     val accent = if (tag != null) Color(tag.color) else cs.secondary
     val barColor = if (event.done) cs.outlineVariant else accent
     val contentAlpha = if (event.done) 0.45f else 1f
+    val timeAlpha = if (LocalUIStyle.current == UIStyle.LIQUID) 0.90f else 0.55f
     BufferCard(
         modifier = modifier
             .fillMaxWidth()
@@ -1083,7 +1092,7 @@ private fun ExactCard(
                     Text(
                         text = " – ",
                         fontSize = 14.sp,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.55f * contentAlpha),
+                        color = cs.onSurfaceVariant.copy(alpha = timeAlpha * contentAlpha),
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.alignByBaseline(),
@@ -1091,7 +1100,7 @@ private fun ExactCard(
                     Text(
                         text = event.endAt.hhmm(),
                         fontSize = 14.sp,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.55f * contentAlpha),
+                        color = cs.onSurfaceVariant.copy(alpha = timeAlpha * contentAlpha),
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.alignByBaseline(),

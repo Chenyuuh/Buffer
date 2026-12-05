@@ -7,6 +7,9 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import com.buffer.timemanager.ui.liquid.LocalLiquidWallpaperForeground
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -243,9 +246,31 @@ fun BufferTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
+    val palette = if (darkTheme) DarkScheme else LightScheme
+    val foreground = LocalLiquidWallpaperForeground.current
+    val scheme = if (foreground == null) palette else {
+        val tint = foreground.tint
+        fun accessible(color: Color): Color {
+            val backdrop = foreground.backdropLuminance + 0.05f
+            val text = color.luminance() + 0.05f
+            val contrast = if (darkTheme) text / backdrop else backdrop / text
+            return if (contrast >= 4.5f) color else if (darkTheme) Color.White else Color(0xFF080D14)
+        }
+        // 前景与壁纸取同色相，主次文字分别校准实际背景上的亮度。
+        val ink = accessible(lerp(if (darkTheme) Color.White else Color(0xFF0C1420), tint, 0.13f))
+        val supporting = accessible(lerp(if (darkTheme) Color(0xFFE7F0F5) else Color(0xFF293943), tint, 0.24f))
+        val accent = accessible(lerp(if (darkTheme) Color(0xFFEDF7FF) else Color(0xFF102536), tint, 0.39f))
+        palette.copy(
+            onBackground = ink,
+            onSurface = ink,
+            onSurfaceVariant = supporting,
+            primary = accent,
+            onPrimary = if (darkTheme) Color(0xFF0C1420) else Color.White,
+        )
+    }
     CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
         MaterialTheme(
-            colorScheme = if (darkTheme) DarkScheme else LightScheme,
+            colorScheme = scheme,
             typography = BufferTypography,
             shapes = BufferShapes
         ) {

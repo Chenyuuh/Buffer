@@ -326,8 +326,7 @@ fun LiquidGlassSurface(
         Box(
             modifier = modifier.liquidMaterial(
                 shape,
-                opacity = (tintAlpha + frost).coerceIn(0.34f, 0.96f),
-                elevation = minOf(elevation, 16.dp),
+                opacity = (tintAlpha * 0.18f + frost * 0.58f).coerceIn(0f, 0.65f),
                 edgeAlpha = edgeAlpha,
             ),
             content = content,

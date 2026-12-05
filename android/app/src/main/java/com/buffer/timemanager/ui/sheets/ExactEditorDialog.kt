@@ -111,7 +111,7 @@ fun ExactEditorDialog(
         onDismiss = onDismiss,
         anchor = anchor,
         title = if (base == null) "新建精确日程" else "编辑精确日程",
-        subtitle = "有明确起止时间的事，到点提醒你一次",
+        titleTrailing = { DialogCloseButton(onDismiss) },
         actions = {
             DialogPrimaryButton(
                 text = if (base == null) "保存" else "保存修改",
@@ -123,128 +123,109 @@ fun ExactEditorDialog(
                     }
                 },
             )
-            Spacer(Modifier.height(10.dp))
-            // 次级操作排成等宽一行：删除 / 完成 / 取消，不再各自缩成小胶囊
-            LiquidActionRow {
-                if (onDelete != null) {
-                    LiquidActionButton(
-                        text = "删除",
-                        destructive = true,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onDelete()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+            if (onDelete != null || (onComplete != null && base?.done == false)) {
+                Spacer(Modifier.height(10.dp))
+                LiquidActionRow {
+                    if (onDelete != null) {
+                        LiquidActionButton(
+                            text = "删除",
+                            destructive = true,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onDelete()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (onComplete != null && base?.done == false) {
+                        LiquidActionButton(
+                            text = "标记完成",
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onComplete(tagId)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
                 }
-                if (onComplete != null && base?.done == false) {
-                    LiquidActionButton(
-                        text = "标记完成",
-                        filled = true,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onComplete(tagId)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                LiquidActionButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                )
             }
         },
     ) {
         BufferTextField(
             value = title,
             onValueChange = { title = it },
-            placeholder = "要做什么？例如：周三 3 点和产品对需求",
+            placeholder = "日程标题",
             modifier = Modifier.fillMaxWidth(),
             textStyle = MaterialTheme.typography.titleSmall,
+            prominent = true,
         )
         Spacer(Modifier.height(10.dp))
 
-        // 日期
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DialogDateField(
-                label = "开始",
-                value = startDay.monthDay(),
-                suffix = startDay.weekday(),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    pickTarget = 0
-                    showPicker = true
-                },
-            )
-            Spacer(Modifier.width(8.dp))
-            DialogDateField(
-                label = "结束",
-                value = endDay.monthDay(),
-                suffix = endDay.weekday(),
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    pickTarget = 1
-                    showPicker = true
-                },
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DialogDateField(
+                    label = "开始",
+                    value = startDay.monthDay(),
+                    suffix = startDay.weekday(),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        pickTarget = 0
+                        showPicker = true
+                    },
+                )
+                BufferTextField(
+                    value = startText,
+                    onValueChange = { raw ->
+                        startText = raw
+                        // 改开始时间 → 结束时间自动 = 开始 + 1 小时；只在这个方向联动，
+                        // 改结束时间不会回头动开始时间。输入还没成完整时间（"9:3"）时先不动，
+                        // 免得用户每敲一个字符结束框就跳一次。
+                        val parsed = parseTime(raw)
+                        if (parsed != null) {
+                            val next = parsed.plusHours(1)
+                            endText = formatTime(next)
+                            // plusHours 会自然跨天（23:30 → 00:30），此时小时数变小，
+                            // 结束日期跟着挪到次日，保持「结束 = 开始 + 1 天」的语义
+                            endDay = if (next.hour < parsed.hour) startDay.plusDays(1) else startDay
+                        }
+                    },
+                    placeholder = "09:30",
+                    modifier = Modifier.fillMaxWidth(),
+                    isError = startTime == null,
+                    keyboardType = KeyboardType.Number,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                DialogDateField(
+                    label = "结束",
+                    value = endDay.monthDay(),
+                    suffix = endDay.weekday(),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        pickTarget = 1
+                        showPicker = true
+                    },
+                )
+                BufferTextField(
+                    value = endText,
+                    onValueChange = { endText = it },
+                    placeholder = "10:30",
+                    modifier = Modifier.fillMaxWidth(),
+                    isError = endTime == null,
+                    keyboardType = KeyboardType.Number,
+                )
+            }
         }
 
-        Spacer(Modifier.height(8.dp))
-
-        // 时间：两个输入框各拿一半宽度，中间只放一个短横，永不被裁
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BufferTextField(
-                value = startText,
-                onValueChange = { raw ->
-                    startText = raw
-                    // 改开始时间 → 结束时间自动 = 开始 + 1 小时；只在这个方向联动，
-                    // 改结束时间不会回头动开始时间。输入还没成完整时间（"9:3"）时先不动，
-                    // 免得用户每敲一个字符结束框就跳一次。
-                    val parsed = parseTime(raw)
-                    if (parsed != null) {
-                        val next = parsed.plusHours(1)
-                        endText = formatTime(next)
-                        // plusHours 会自然跨天（23:30 → 00:30），此时小时数变小，
-                        // 结束日期跟着挪到次日，保持「结束 = 开始 + 1 天」的语义
-                        endDay = if (next.hour < parsed.hour) startDay.plusDays(1) else startDay
-                    }
-                },
-                placeholder = "09:30",
-                modifier = Modifier.weight(1f),
-                isError = startTime == null,
-                keyboardType = KeyboardType.Number,
-            )
-            Text(
-                text = "–",
-                modifier = Modifier.padding(horizontal = 6.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            BufferTextField(
-                value = endText,
-                onValueChange = { endText = it },
-                placeholder = "10:30",
-                modifier = Modifier.weight(1f),
-                isError = endTime == null,
-                keyboardType = KeyboardType.Number,
-            )
-        }
-
-        if (startAt != null && endAt != null && endAt > startAt) {
+        if (startTime == null || endTime == null) {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "共 ${durationTextOf((endAt - startAt) / 60_000L)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else if (startTime == null || endTime == null) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "时间写成 9:30 或 0930 都可以",
+                text = "请输入有效时间，例如09:30",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
             )
-        } else {
+        } else if (startAt != null && endAt != null && endAt <= startAt) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "结束时间要晚于开始时间",
@@ -253,39 +234,41 @@ fun ExactEditorDialog(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
-        DialogFieldLabel("提前提醒")
-        Spacer(Modifier.height(6.dp))
-        ReminderSelector(value = reminder, onChange = { reminder = it })
+        Spacer(Modifier.height(10.dp))
+        DialogEditorOptions {
+            DialogFieldLabel("提前提醒")
+            Spacer(Modifier.height(6.dp))
+            ReminderSelector(value = reminder, onChange = { reminder = it })
 
-        Spacer(Modifier.height(12.dp))
-        DialogFieldLabel("重复")
-        Spacer(Modifier.height(6.dp))
-        ChipRow {
-            RepeatRule.all.forEach { rule ->
-                PillButton(
-                    text = RepeatRule.label(rule),
-                    selected = repeat == rule,
-                    onClick = { repeat = rule },
-                )
+            Spacer(Modifier.height(12.dp))
+            DialogFieldLabel("重复")
+            Spacer(Modifier.height(6.dp))
+            ChipRow {
+                RepeatRule.all.forEach { rule ->
+                    PillButton(
+                        text = RepeatRule.label(rule),
+                        selected = repeat == rule,
+                        onClick = { repeat = rule },
+                    )
+                }
             }
+
+            Spacer(Modifier.height(12.dp))
+            DialogFieldLabel("标签")
+            Spacer(Modifier.height(6.dp))
+            TagSelector(tags = tags, selectedId = tagId, onSelect = { tagId = it })
+
+            Spacer(Modifier.height(12.dp))
+            DialogFieldLabel("备注")
+            Spacer(Modifier.height(6.dp))
+            BufferTextField(
+                value = note,
+                onValueChange = { note = it },
+                placeholder = "添加备注",
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
+            )
         }
-
-        Spacer(Modifier.height(12.dp))
-        DialogFieldLabel("标签")
-        Spacer(Modifier.height(6.dp))
-        TagSelector(tags = tags, selectedId = tagId, onSelect = { tagId = it })
-
-        Spacer(Modifier.height(12.dp))
-        DialogFieldLabel("备注")
-        Spacer(Modifier.height(6.dp))
-        BufferTextField(
-            value = note,
-            onValueChange = { note = it },
-            placeholder = "地点、要带的东西、想说的话…",
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = false,
-        )
     }
 
     if (showPicker) {

@@ -236,7 +236,7 @@ private fun RecordRowShell(
         Box(
             modifier = modifier.fillMaxWidth()
                 .tapScale(onClick = onClick)
-                .liquidMaterial(shape, opacity = 0.38f, elevation = 0.dp, edgeAlpha = 0.58f),
+                .liquidMaterial(shape, opacity = 0.055f, edgeAlpha = 1.22f),
         ) { inner() }
     } else {
         Surface(

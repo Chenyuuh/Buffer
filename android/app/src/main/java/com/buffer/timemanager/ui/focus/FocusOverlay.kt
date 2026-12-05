@@ -99,7 +99,10 @@ import com.buffer.timemanager.io.CrashLog
 import com.buffer.timemanager.ui.components.tapScale
 import com.buffer.timemanager.ui.theme.Glass
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
+import com.buffer.timemanager.ui.liquid.LiquidBackdropHost
+import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.PaintBackdrop
+import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.safeCorner
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
@@ -220,24 +223,25 @@ fun FocusOverlay(
                     }
                     .background(Night),
             ) {
-                // 板绘涂抹背景：强制深色，颜色随时辰取（不再用固定四色团）。
-                PaintBackdrop(Modifier.fillMaxSize(), dark = true)
-                FocusVeil(dim = controlsDim, modifier = Modifier.fillMaxSize())
-                // 尘埃：12 个 2–3dp 白点，40s 一轮，withFrameMillis 驱动
-                DustLayer(Modifier.fillMaxSize())
+                val liquid = LocalUIStyle.current == UIStyle.LIQUID
+                LiquidBackdropHost(liquid, dark = true, paused = false) {
+                    if (!liquid) PaintBackdrop(Modifier.fillMaxSize(), dark = true)
+                    FocusVeil(dim = controlsDim, modifier = Modifier.fillMaxSize())
+                    DustLayer(Modifier.fillMaxSize())
 
-                FocusContent(
-                    remainingSeconds = remainingSeconds,
-                    totalSeconds = totalSeconds,
-                    prompt = prompt,
-                    paused = paused,
-                    onPause = onPause,
-                    onResume = onResume,
-                    onFinish = onFinish,
-                    onExit = onExit,
-                    onControlsVisibilityChange = { controlsShown = it },
-                    haptics = haptics,
-                )
+                    FocusContent(
+                        remainingSeconds = remainingSeconds,
+                        totalSeconds = totalSeconds,
+                        prompt = prompt,
+                        paused = paused,
+                        onPause = onPause,
+                        onResume = onResume,
+                        onFinish = onFinish,
+                        onExit = onExit,
+                        onControlsVisibilityChange = { controlsShown = it },
+                        haptics = haptics,
+                    )
+                }
             }
         }
     }
