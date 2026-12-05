@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 69,
-  "versionName": "5.1.5",
+  "versionCode": 70,
+  "versionName": "5.1.6",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.5/Buffer-5.1.5.apk",
-  "sha256": "54588ebbd10bb22cf5457de3185a27937fd3a128d4e58704462453d90520b180",
-  "sizeBytes": 20672093,
-  "notes": ["Buffer v5.1.5：统一液态玻璃材质、触按反馈和页面过渡"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.5"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.1.6/Buffer-5.1.6.apk",
+  "sha256": "dbc543e717d43759eb9f04d17a6bbb94857b91ff783e9674511f46695cc5ec46",
+  "sizeBytes": 20704861,
+  "notes": ["Buffer v5.1.6：简化时辰壁纸，统一弹窗动效，修复习惯按钮"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.1.6"
 }
