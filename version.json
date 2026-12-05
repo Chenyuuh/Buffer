@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 76,
-  "versionName": "5.2.3",
+  "versionCode": 77,
+  "versionName": "5.2.4",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.3/Buffer-5.2.3.apk",
-  "sha256": "a396bc32d5a9930b13cb649b1d987e417579146f13830e3a5e7e3068c8ada48b",
-  "sizeBytes": 20704865,
-  "notes": ["feat: 开屏预热、缓冲周月估算、中文时间、重复日程、专注弹窗，发布 5.2.3 (76)"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.3"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.4/Buffer-5.2.4.apk",
+  "sha256": "b17278744ea1b7d05d483d8f8de0efc65b9d733c05dcf0e657304bd587195dc1",
+  "sizeBytes": 20721249,
+  "notes": ["feat: 一句话解析覆盖相对日期与周/月说法，重复日程支持工作日与每周几，发布 5.2.4 (77)"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.4"
 }
