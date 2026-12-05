@@ -32,7 +32,7 @@ data class AppSettings(
     // 上次导出备份的时刻，只用来在设置里提示「多久没备份了」
     val lastBackupAt: Long = 0L,
     // v5.0.6 UI 皮肤：classic / liquid。启动时读一次，切换后需要重启才完全生效
-    val uiStyle: String = "classic",
+    val uiStyle: String = "liquid",
     /** 液态玻璃的浓淡：1 = 最厚，0 = 几乎全透。 */
     val glassOpacity: Float = 0.82f,
     val hasSeenOnboarding: Boolean = false,
@@ -162,7 +162,7 @@ class SettingsStore(context: Context) {
         hasSeenOnboarding = this[Keys.ONBOARDING]?.toBooleanStrictOrNull() ?: false,
         homeExpandedByDefault = this[Keys.HOME_EXPANDED]?.toBooleanStrictOrNull() ?: false,
         lastBackupAt = this[Keys.LAST_BACKUP_AT]?.toLongOrNull() ?: 0L,
-        uiStyle = this[Keys.UI_STYLE] ?: "classic",
+        uiStyle = this[Keys.UI_STYLE] ?: "liquid",
         glassOpacity = this[Keys.GLASS_OPACITY]?.toFloatOrNull()?.coerceIn(0.15f, 1f) ?: 0.82f,
         pomodoroFocusMinutes = this[Keys.POMO_FOCUS]?.toIntOrNull()?.coerceIn(1, 180) ?: 25,
         pomodoroShortBreak = this[Keys.POMO_SHORT_BREAK]?.toIntOrNull()?.coerceIn(1, 60) ?: 5,

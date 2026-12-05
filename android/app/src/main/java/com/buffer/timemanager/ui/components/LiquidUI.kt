@@ -323,7 +323,7 @@ fun Modifier.liquidTapRipple(accent: Color = MaterialTheme.colorScheme.primary):
                         waves.add(wave)
                         if (waves.size > 6) waves.removeAt(0)
                         scope.launch {
-                            val timing = if (liquid) tween<Float>(690, easing = LinearEasing) else tween<Float>(560)
+                            val timing = if (liquid) tween<Float>(560, easing = LinearEasing) else tween<Float>(460)
                             wave.progress.animateTo(1f, timing)
                             waves.remove(wave)
                         }
@@ -336,36 +336,51 @@ fun Modifier.liquidTapRipple(accent: Color = MaterialTheme.colorScheme.primary):
             waves.forEach { wave ->
                 val p = wave.progress.value
                 if (liquid) {
+                    // 用两道「水脊」模拟真实涟漪：主环先起，回声环稍后，
+                    // 环宽随扩散变细、亮度按 1-t 衰减；半径只有原来的一半。
                     for (ring in 0..1) {
-                        val t = (p - ring * 0.22f) / (1f - ring * 0.22f)
-                        if (t <= 0f || t >= 1f) continue
-                        val fade = (t / 0.13f).coerceAtMost(1f) * (1f - t) * (1f - t)
-                        val radius = (8f + 84f * t * (2f - t)).dp.toPx()
+                        val lag = ring * 0.16f
+                        val t = ((p - lag) / (1f - lag)).coerceIn(0f, 1f)
+                        if (t <= 0f || t >= 0.999f) continue
+                        val spread = 1f - (1f - t) * (1f - t) * (1f - t) // easeOutCubic
+                        val fade = (t / 0.08f).coerceAtMost(1f) * (1f - t) * (1f - t)
+                        val radius = (4f + 40f * spread).dp.toPx()
+                        val stroke = (2.2f * (1f - t) + 0.7f).dp.toPx()
+                        // 水脊本身
                         drawCircle(
-                            color = accent.copy(alpha = fade * 0.29f),
+                            color = accent.copy(alpha = fade * 0.26f),
                             radius = radius,
                             center = wave.at,
-                            style = Stroke(width = (3.4f - t * 1.8f).dp.toPx()),
+                            style = Stroke(width = stroke),
                         )
+                        // 环外侧的细高光，像水面被顶起的一线
                         drawCircle(
-                            color = Color.White.copy(alpha = fade * if (dark) 0.41f else 0.58f),
-                            radius = radius - 1.dp.toPx(),
+                            color = Color.White.copy(alpha = fade * if (dark) 0.34f else 0.52f),
+                            radius = radius + stroke * 0.55f,
                             center = wave.at,
-                            style = Stroke(width = 0.9.dp.toPx()),
+                            style = Stroke(width = (stroke * 0.35f).coerceAtLeast(0.4.dp.toPx())),
                         )
                     }
+                    // 触点先落下一小滴水，再被涟漪盖住
+                    val drop = (p / 0.16f).coerceIn(0f, 1f)
+                    drawCircle(
+                        color = accent.copy(alpha = (1f - drop) * 0.20f),
+                        radius = (4.5f - drop * 1.5f).dp.toPx(),
+                        center = wave.at,
+                    )
                     return@forEach
                 }
-                val r = 16.dp.toPx() + 74.dp.toPx() * p
+                val expand = 1f - (1f - p) * (1f - p)
+                val r = 6.dp.toPx() + 34.dp.toPx() * expand
                 drawCircle(
-                    color = accent.copy(alpha = 0.20f * (1f - p)),
+                    color = accent.copy(alpha = 0.18f * (1f - p)),
                     radius = r,
                     center = wave.at,
-                    style = Stroke(width = 2.dp.toPx()),
+                    style = Stroke(width = (2.dp.toPx() * (1f - p * 0.6f))),
                 )
                 drawCircle(
-                    color = accent.copy(alpha = 0.06f * (1f - p)),
-                    radius = r * 0.62f,
+                    color = accent.copy(alpha = 0.05f * (1f - p)),
+                    radius = r * 0.58f,
                     center = wave.at,
                 )
             }

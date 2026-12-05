@@ -13,8 +13,10 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -25,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.view.WindowCompat
 import com.buffer.timemanager.ui.BufferRoot
+import com.buffer.timemanager.ui.StartupSplash
 import com.buffer.timemanager.ui.theme.BufferTheme
 import com.buffer.timemanager.ui.theme.uiStyleOf
 import com.buffer.timemanager.ui.theme.LocalUIStyle
@@ -126,6 +129,18 @@ class MainActivity : ComponentActivity() {
                 val backdropModifier = if (style != UIStyle.LIQUID && Build.VERSION.SDK_INT >= 31 && Effects.glassBlurEnabled) {
                     Modifier.blur(blurRadius, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                 } else Modifier
+                var splashDone by remember { mutableStateOf(false) }
+                var pageReveal by remember { mutableStateOf(false) }
+                val pageAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (pageReveal) 1f else 0f,
+                    animationSpec = tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    label = "pageAlpha",
+                )
+                val pageScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (pageReveal) 1f else 0.985f,
+                    animationSpec = tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    label = "pageScale",
+                )
                 LiquidBackdropHost(style == UIStyle.LIQUID, dark, paused = overlayOpen.value) {
                     if (style != UIStyle.LIQUID) {
                         PaintBackdrop(backdropModifier, dark = dark, taps = taps, paused = overlayOpen.value)
@@ -150,13 +165,32 @@ class MainActivity : ComponentActivity() {
                             LocalGlassOpacity provides (settings?.glassOpacity ?: 0.82f),
                         ) {
                             BufferTheme(darkTheme = dark) {
-                                BufferRoot(
-                                    container = applicationContext.appContainer,
-                                    initialExactId = pendingExactId.value,
-                                    initialFuzzyId = pendingFuzzyId.value,
-                                    initialFocus = pendingFocus.value,
-                                    overlayFlag = overlayOpen,
-                                )
+                                Box(Modifier.fillMaxSize()) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                alpha = pageAlpha
+                                                scaleX = pageScale
+                                                scaleY = pageScale
+                                            },
+                                    ) {
+                                    BufferRoot(
+                                        container = applicationContext.appContainer,
+                                        initialExactId = pendingExactId.value,
+                                        initialFuzzyId = pendingFuzzyId.value,
+                                        initialFocus = pendingFocus.value,
+                                        overlayFlag = overlayOpen,
+                                    )
+                                    }
+                                    if (!splashDone) {
+                                        StartupSplash(
+                                            container = applicationContext.appContainer,
+                                            onFinished = { splashDone = true },
+                                            onStartExit = { pageReveal = true },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

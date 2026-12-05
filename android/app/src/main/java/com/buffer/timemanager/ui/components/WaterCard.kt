@@ -359,10 +359,19 @@ fun WaterLevelCard(
         }
     }
 
+    // 缓冲池不数「还有几天开始」：先给出这件事大概占几周、几个月，
+    // 只有真的快到了（不足一周）才落回具体天数。
+    val spanDays = (event.latestEpochDay - event.earliestEpochDay).toInt().coerceAtLeast(1)
     val (number, suffix) = when (urgency.stage) {
-        UrgencyStage.NOT_STARTED -> urgency.daysToStart to "天后"
         UrgencyStage.OVERDUE -> (-urgency.daysLeft) to "天前"
-        else -> urgency.daysLeft to "天"
+        else -> {
+            val left = urgency.daysLeft
+            when {
+                left < 7 -> left to "天"
+                spanDays >= 60 -> ((spanDays + 15) / 30).coerceAtLeast(1) to "个月"
+                else -> ((spanDays + 6) / 7).coerceAtLeast(1) to "周"
+            }
+        }
     }
 
     LiquidGlassSurface(

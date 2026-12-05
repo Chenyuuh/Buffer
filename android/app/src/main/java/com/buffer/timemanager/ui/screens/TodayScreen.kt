@@ -76,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -97,6 +98,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.buffer.timemanager.data.ExactEvent
 import com.buffer.timemanager.data.FuzzyEvent
 import com.buffer.timemanager.data.Tag
@@ -256,8 +258,6 @@ fun TodayScreen(
             if (shade > 0f) drawRect(shadeBrush, alpha = shade)
         },
     ) {
-        val compactNote = maxHeight < 140.dp
-        val scrollHeader = maxHeight < 460.dp
         val narrowTitle = maxWidth < 360.dp
         val denseHero = maxHeight < 620.dp
 
@@ -295,21 +295,14 @@ fun TodayScreen(
                         .heroPullGesture(hero, onPull = { hero = true })
                         .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 ) {
-                    // 随手记最多长到「上方还剩两张卡」的位置，再高就在卡片内部滚动
-                    val todosMax = (maxHeight - 320.dp).coerceIn(130.dp, 420.dp)
-                    Column(Modifier.fillMaxSize()) {
+                    // 日程和随手记共用一个固定边界。矮屏给输入行留出空间。
+                    val todosMax = maxOf(maxHeight * 0.28f, minOf(110.dp, maxHeight / 2))
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .height(maxHeight - todosMax)
                             .fillMaxWidth()
-                            .then(defocus)
-                            .then(
-                                if (scrollHeader) {
-                                    Modifier.verticalScroll(rememberScrollState())
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                            .clipToBounds()
+                            .then(defocus),
                     ) {
                         Spacer(Modifier.height(8.dp))
 
@@ -348,27 +341,14 @@ fun TodayScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp)
-                                .then(
-                                    if (scrollHeader) {
-                                        Modifier.height(200.dp)
-                                    } else {
-                                        Modifier.weight(1f)
-                                    },
-                                ),
+                                .weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(HomeColumnGap),
                         ) {
                             // 左：精确日程（普通 Column，与右栏同一套滚动容器）
                             HomeColumn(
                                 modifier = Modifier
                                     .weight(leftWeight)
-                                    .fillMaxHeight()
-                                    .then(
-                                        if (scrollHeader) {
-                                            Modifier
-                                        } else {
-                                            Modifier.verticalScroll(rememberScrollState())
-                                        },
-                                    ),
+                                    .fillMaxHeight(),
                                 header = {
                                     SectionHeaderRow(
                                         title = "精确日程",
@@ -435,14 +415,7 @@ fun TodayScreen(
                             HomeColumn(
                                 modifier = Modifier
                                     .weight(1f - leftWeight)
-                                    .fillMaxHeight()
-                                    .then(
-                                        if (scrollHeader) {
-                                            Modifier
-                                        } else {
-                                            Modifier.verticalScroll(rememberScrollState())
-                                        },
-                                    ),
+                                    .fillMaxHeight(),
                                 header = {
                                     SectionHeaderRow(
                                         title = "缓冲池",
@@ -478,14 +451,13 @@ fun TodayScreen(
                             }
                         }
                     }
-                    }
                     TodosCard(
                         todos = todos,
                         openCount = openTodos.size,
                         onOpenTodoComposer = onOpenTodoComposer,
                         onToggleTodo = onToggleTodo,
                         onDeleteTodo = onDeleteTodo,
-                        compact = compactNote,
+                        compact = todosMax < 110.dp,
                         editing = noteEditing,
                         overlay = true,
                         modifier = Modifier
@@ -1000,7 +972,7 @@ private fun AddGlyph(description: String, onClick: () -> Unit, anchor: TapAnchor
  * 左栏只有约 46% 宽，横排「09:00 – 10:00」一定会被裁成「10:0…」，
  * 所以时间竖排两行、固定 52dp 宽；标题拿剩下的宽度，只有标题允许省略。
  */
-/** 工作态的列：固定高表头 + 固定 10dp 间距 + 内容，两栏用同一份构造。 */
+/** 表头固定，只有卡片列表滚动。 */
 @Composable
 private fun HomeColumn(
     modifier: Modifier = Modifier,
@@ -1008,9 +980,15 @@ private fun HomeColumn(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier) {
-        header()
+        Box(Modifier.zIndex(1f)) { header() }
         Spacer(Modifier.height(HomeCardGap))
-        content()
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            content = content,
+        )
     }
 }
 
@@ -1213,7 +1191,7 @@ private fun TodosCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 叠在日程卡上时可以长高：内部滚动只兜住极端情况
+                        // 首页便签可以长高，超过可用空间后由内容区滚动。
                         .heightIn(max = if (overlay) 220.dp else 40.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {

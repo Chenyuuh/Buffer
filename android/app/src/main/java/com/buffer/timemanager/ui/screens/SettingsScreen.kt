@@ -251,40 +251,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                if (uiStyleOf(settings.uiStyle) == UIStyle.LIQUID) {
-                    Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = "玻璃浓淡",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Text(
-                            text = "${(settings.glassOpacity * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val accent = MaterialTheme.colorScheme.primary
-                    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
-                    @OptIn(ExperimentalMaterial3Api::class)
-                    androidx.compose.material3.Slider(
-                        value = settings.glassOpacity,
-                        onValueChange = { v -> scope.launch { store.setGlassOpacity(v) } },
-                        valueRange = 0.2f..1f,
-                        modifier = Modifier.fillMaxWidth(),
-                        thumb = { Box(Modifier.size(20.dp).background(accent, CircleShape)) },
-                        track = { state ->
-                            val fraction = ((state.value - 0.2f) / 0.8f).coerceIn(0f, 1f)
-                            Box(Modifier.fillMaxWidth().height(4.dp).background(trackColor, CircleShape)) {
-                                Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(accent, CircleShape))
-                            }
-                        },
-                    )
-                }
-
+                // 玻璃浓淡不再暴露给用户：浓度由预设保证，避免越调越脏。
             }
         }
 

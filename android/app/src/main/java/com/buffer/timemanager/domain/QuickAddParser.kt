@@ -26,6 +26,54 @@ object QuickAddParser {
         fun startAt(): LocalDateTime? = startMinute?.let { date.atTime(it / 60, it % 60) }
     }
 
+    private val cnDigits = mapOf(
+        '零' to 0, '〇' to 0, '一' to 1, '二' to 2, '两' to 2, '三' to 3,
+        '四' to 4, '五' to 5, '六' to 6, '七' to 7, '八' to 8, '九' to 9,
+    )
+
+    /** 「九」「十一」「二十三」→ 9 / 11 / 23。 */
+    private fun cnNumber(token: String): Int? {
+        if (token.isEmpty()) return null
+        token.toIntOrNull()?.let { return it }
+        if (token.length == 1) return cnDigits[token[0]]
+        val tenIndex = token.indexOf('十')
+        if (tenIndex < 0) {
+            // 「二十三」以外还有「两」「三」这种单字，交给上面处理
+            return token.mapNotNull { cnDigits[it] }
+                .takeIf { it.size == token.length }
+                ?.fold(0) { acc, d -> acc * 10 + d }
+        }
+        val tens = if (tenIndex == 0) 1 else cnDigits[token[tenIndex - 1]] ?: return null
+        val ones = if (tenIndex == token.lastIndex) 0 else cnDigits[token[tenIndex + 1]] ?: return null
+        return tens * 10 + ones
+    }
+
+    /**
+     * 把常见口语写法收敛成现有正则能吃的形式：
+     * 「今晚八点」→「今天晚上8点」；「九点半」→「9点半」；「九点一刻」同理。
+     * 只动时间词，不动「周三」「三号」这些日期。
+     */
+    private fun normalizeTimeWords(input: String): String {
+        var text = input
+        listOf(
+            "今晚" to "今天晚上", "今夜" to "今天晚上",
+            "明早" to "明天早上", "明晚" to "明天晚上", "明儿早" to "明天早上",
+            "今早" to "今天早上", "今儿早" to "今天早上",
+        ).forEach { (from, to) -> text = text.replace(from, to) }
+        val cnHour = Regex("""([一二两三四五六七八九十]{1,3})\s*([点时])""")
+        text = cnHour.replace(text) { m ->
+            val n = cnNumber(m.groupValues[1]) ?: return@replace m.value
+            "${n}点"
+        }
+        // 「点二十」「点零五」这种省略「分」的写法
+        val cnMinute = Regex("""(\d{1,2})\s*点\s*([一二两三四五六七八九十]{1,3})(?![月号周])""")
+        text = cnMinute.replace(text) { m ->
+            val n = cnNumber(m.groupValues[2]) ?: return@replace m.value
+            "${m.groupValues[1]}点${n}分"
+        }
+        return text
+    }
+
     private val weekdays = mapOf(
         "一" to 1, "二" to 2, "三" to 3, "四" to 4,
         "五" to 5, "六" to 6, "日" to 7, "天" to 7,
@@ -43,10 +91,14 @@ object QuickAddParser {
     private val dateDayOnly = Regex("""(\d{1,2})\s*号""")
     private val timeColon = Regex("""(\d{1,2})\s*[:：]\s*(\d{2})""")
     private val timeChinese = Regex(
-        """(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|晚)?\s*(\d{1,2})\s*[点时]\s*(半|一刻|三刻|\d{1,2}\s*分)?"""
+        """(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|晚)?\s*(\d{1,2})\s*[点时]\s*(半|一刻|三刻|\d{1,2}\s*分?)?"""
     )
     private val timeRangeTail = Regex(
         """(?:到|至|—|-|~|–)\s*(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|晚)?\s*(\d{1,2})\s*(?:[点时:：]\s*(\d{1,2})?\s*(?:分)?)?"""
+    )
+    // 「十分钟后」「一个半小时后」这类相对时间，直接按当前时刻往后推。
+    private val relativeTime = Regex(
+        """(半|\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:个)?\s*(小时|钟头|分钟)\s*(半)?\s*(?:之?后)"""
     )
 
     fun parse(input: String, today: LocalDate): List<Draft> {
@@ -59,8 +111,38 @@ object QuickAddParser {
         val drafts = mutableListOf<Draft>()
 
         clauses.forEach { clause ->
-            var text = clause
+            var text = normalizeTimeWords(clause)
             var matchedAny = false
+
+            // 0) 相对时间：「十分钟后」「一个半小时后」--------------------------------
+            val relative = relativeTime.find(text)
+            if (relative != null) {
+                val amount = when (val raw = relative.groupValues[1]) {
+                    "半" -> 30
+                    else -> cnNumber(raw)
+                }
+                val unit = relative.groupValues[2]
+                val extraHalf = relative.groupValues[3] == "半"
+                if (amount != null) {
+                    val minutes = when {
+                        unit == "小时" || unit == "钟头" -> amount * 60 + if (extraHalf) 30 else 0
+                        else -> amount + if (extraHalf) 30 else 0
+                    }
+                    if (minutes > 0) {
+                        val at = java.time.LocalDateTime.now().plusMinutes(minutes.toLong())
+                        val title = cleanTitle(text.replace(relative.value, " "))
+                        if (title.isNotBlank()) {
+                            drafts += Draft(
+                                title = title,
+                                date = at.toLocalDate(),
+                                startMinute = at.hour * 60 + at.minute,
+                                endMinute = (at.hour * 60 + at.minute + 60).coerceAtMost(23 * 60 + 59),
+                            )
+                        }
+                        return@forEach
+                    }
+                }
+            }
 
             // 1) 日期 ------------------------------------------------------------------
             var date: LocalDate? = null
@@ -159,6 +241,7 @@ object QuickAddParser {
                             tail == "一刻" -> 15
                             tail == "三刻" -> 45
                             tail.endsWith("分") -> tail.removeSuffix("分").trim().toIntOrNull() ?: 0
+                            tail.isNotEmpty() -> tail.trim().toIntOrNull() ?: 0
                             else -> 0
                         }
                         if (hour in 0..23 && minute in 0..59) {

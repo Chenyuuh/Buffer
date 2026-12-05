@@ -66,6 +66,8 @@ fun ExactEditorDialog(
     initialDay: LocalDate,
     initialStart: LocalTime,
     initialEnd: LocalTime,
+    // 从「重复日程」进来时，重复先替用户选好，少点一次
+    initialRepeat: String = RepeatRule.NONE,
     onDismiss: () -> Unit,
     onSubmit: (
         title: String,
@@ -94,7 +96,7 @@ fun ExactEditorDialog(
     var endText by remember(key) { mutableStateOf(formatTime(baseEnd?.toLocalTime() ?: initialEnd)) }
     var tagId by remember(key) { mutableStateOf(base?.tagId) }
     var reminder by remember(key) { mutableStateOf(base?.reminderOffsetMinutes ?: ReminderOffset.FIFTEEN) }
-    var repeat by remember(key) { mutableStateOf(base?.repeatRule ?: RepeatRule.NONE) }
+    var repeat by remember(key) { mutableStateOf(base?.repeatRule ?: initialRepeat) }
 
     var pickTarget by remember { mutableStateOf(0) } // 0=开始日期 1=结束日期
     var showPicker by remember { mutableStateOf(false) }
@@ -110,7 +112,12 @@ fun ExactEditorDialog(
     BufferDialog(
         onDismiss = onDismiss,
         anchor = anchor,
-        title = if (base == null) "新建精确日程" else "编辑精确日程",
+        title = when {
+            base != null && base.repeats -> "编辑重复日程"
+            base != null -> "编辑精确日程"
+            initialRepeat != RepeatRule.NONE -> "新建重复日程"
+            else -> "新建精确日程"
+        },
         titleTrailing = { DialogCloseButton(onDismiss) },
         actions = {
             DialogPrimaryButton(

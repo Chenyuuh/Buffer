@@ -38,6 +38,11 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontFamily
+import com.buffer.timemanager.ui.components.PillButton
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -74,6 +79,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.List
@@ -218,6 +224,8 @@ private data class ExactForm(
     val day: LocalDate,
     val start: LocalTime,
     val end: LocalTime,
+    // 只有「重复日程」入口会预置重复规则，普通新建仍是 NONE
+    val presetRepeat: String = RepeatRule.NONE,
 )
 
 private data class FuzzyForm(val base: FuzzyEvent?)
@@ -1135,28 +1143,73 @@ fun BufferRoot(
     // 长按今日日程：极简确认，问完直接切到专注页并把日程绑定交给计时器
     val focusTarget = pomodoroTarget
     if (focusTarget != null) {
+        var focusMinutes by remember(focusTarget.id) {
+            mutableIntStateOf(settings?.pomodoroFocusMinutes ?: 25)
+        }
         BufferDialog(
             onDismiss = { pomodoroTarget = null },
             anchor = anchor,
-            title = focusTarget.title,
-            subtitle = "${focusTarget.startAt.hhmm()} – ${focusTarget.endAt.hhmm()}",
+            title = "开始专注",
+            subtitle = focusTarget.title,
             actions = {
                 DialogSecondaryButton(text = "取消") { pomodoroTarget = null }
                 Spacer(Modifier.height(10.dp))
-                DialogPrimaryButton(text = "开始 25 分钟专注") {
+                DialogPrimaryButton(text = "开始 $focusMinutes 分钟专注") {
                     val scheduleId = focusTarget.id
                     pomodoroTarget = null
-                    pomodoroVm.startForSchedule(scheduleId, 25)
+                    pomodoroVm.startForSchedule(scheduleId, focusMinutes)
                     tabIndex = Tab.entries.indexOf(Tab.FOCUS)
                     CrashLog.breadcrumb(context, "tab→FOCUS")
                 }
             },
         ) {
-            Text(
-                text = "把这段时间交给一个番茄钟：25 分钟内只做这件事，结束时自动开始休息。",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val accent = MaterialTheme.colorScheme.primary
+                val ink = MaterialTheme.colorScheme.onSurface
+                Box(contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(152.dp)) {
+                        val stroke = 7.dp.toPx()
+                        drawCircle(
+                            color = ink.copy(alpha = 0.08f),
+                            style = Stroke(width = stroke),
+                        )
+                        drawArc(
+                            color = accent,
+                            startAngle = -90f,
+                            sweepAngle = 300f,
+                            useCenter = false,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "%02d:00".format(focusMinutes),
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.Light,
+                            fontFamily = FontFamily.Monospace,
+                            color = ink,
+                        )
+                        Text(
+                            text = "${focusTarget.startAt.hhmm()} – ${focusTarget.endAt.hhmm()}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 20, 25, 30, 45).forEach { minutes ->
+                        PillButton(
+                            text = "$minutes",
+                            selected = focusMinutes == minutes,
+                            onClick = { focusMinutes = minutes },
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -1183,6 +1236,20 @@ fun BufferRoot(
                 ) {
                     showAddChooser = false
                     fuzzyForm = FuzzyForm(null)
+                }
+                AddChoiceRow(
+                    title = "重复日程",
+                    icon = Icons.Rounded.Repeat,
+                    tint = MaterialTheme.colorScheme.primary,
+                ) {
+                    showAddChooser = false
+                    exactForm = ExactForm(
+                        base = null,
+                        day = today,
+                        start = LocalTime.of(9, 0),
+                        end = LocalTime.of(18, 0),
+                        presetRepeat = RepeatRule.DAILY,
+                    )
                 }
                 AddChoiceRow(
                     title = "活动记录",
@@ -1256,6 +1323,7 @@ fun BufferRoot(
             initialDay = form.day,
             initialStart = form.start,
             initialEnd = form.end,
+            initialRepeat = form.presetRepeat,
             onDismiss = { exactForm = null },
             onSubmit = { title, note, startAt, endAt, tagId, reminder, repeat ->
                 scope.launch {
