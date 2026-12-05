@@ -144,7 +144,6 @@ struct PomodoroView: View {
                     // 和全屏层同一个语义：退出即中断。
                     Haptics.rigid()
                     interruptFocus()
-                    dismiss()
                 }
             }
         } else {
