@@ -25,6 +25,7 @@ struct TodayView: View {
     var onTapExact: (ExactEvent) -> Void = { _ in }
     var onTapFuzzy: (FuzzyEvent) -> Void = { _ in }
     var onCompleteFuzzy: (FuzzyEvent) -> Void = { _ in }
+    var onOpenQuickAdd: () -> Void = {}
 
     private var today: Date { Clock.today() }
     private var dayStart: Date { Clock.startOfDay(today) }
@@ -46,7 +47,7 @@ struct TodayView: View {
             let diameter = min(geo.size.width * 0.34, 148)
             // 折叠态把「问候→字标→日期→计数→胶囊」整块压到屏内垂直居中偏上：
             // 上方留 (可用高 - 整块高) / 3，其余都给下方。
-            let heroTop = expanded ? 0 : max((geo.size.height - (294 + diameter)) / 3, 16)
+            let heroTop = expanded ? 0 : max((geo.size.height - (352 + diameter)) / 3, 16)
             // 浮栏底边（含模糊条）贴住键盘上沿，胶囊自己再留 10pt。
             let floatingBottom = max(geo.frame(in: .global).maxY - keyboardTop, 0)
 
@@ -158,13 +159,42 @@ struct TodayView: View {
             .onTapGesture(perform: toggleExpanded)
 
             pillShape(icon: "chevron.down")
-                .padding(.top, 24)
+                .padding(.top, 22)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: toggleExpanded)
+
+            quickAddPill
+                .padding(.top, 18)
         }
         .padding(.top, 28)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("展开今天")
+    }
+
+    /// 折叠态底部的「说一句，拆成几件事」入口（和安卓一样：点开是统一弹窗）。
+    private var quickAddPill: some View {
+        Button {
+            Haptics.soft()
+            onOpenQuickAdd()
+        } label: {
+            HStack(spacing: 8) {
+                Text("说一句，拆成几件事")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Brand.ink.opacity(0.42))
+                Spacer(minLength: 0)
+                Image(systemName: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Brand.greenDeep)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Brand.green.opacity(0.18)))
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 6)
+            .frame(height: 52)
+            .frame(maxWidth: 340)
+            .glassPanel(in: Capsule(), tint: .white, tintAlpha: 0.30, tier: .thin)
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: 展开态：两栏 + 随手记

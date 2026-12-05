@@ -8,7 +8,7 @@ enum AppTab: Int, CaseIterable {
     var label: String {
         switch self {
         case .today: return "今天"
-        case .focus: return "专注"
+        case .focus: return "Deepen"
         case .records: return "记录"
         case .stats: return "统计"
         case .settings: return "设置"
@@ -43,6 +43,7 @@ private struct LogDraft: Identifiable {
     var content: String
     var minutes: Int
     var tagID: UUID?
+    var note: String = ""
 }
 
 struct RootView: View {
@@ -56,6 +57,8 @@ struct RootView: View {
     @State private var homeExpanded = false
     @State private var showAddChooser = false
     @State private var showCalendar = false
+    @State private var showQuickAdd = false
+    @State private var deepenHabits = false
     @State private var showFocus = false
     @State private var exactDraft: ExactDraft?
     @State private var fuzzyDraft: FuzzyDraft?
@@ -115,6 +118,11 @@ struct RootView: View {
             withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) { keyboardVisible = false }
         }
         .sheet(isPresented: $showAddChooser) { addChooser }
+        .sheet(isPresented: $showQuickAdd) {
+            QuickAddSheet { drafts in
+                create(drafts: drafts)
+            }
+        }
         .sheet(isPresented: $showCalendar) {
             CalendarSheet { day in
                 exactDraft = ExactDraft(event: nil, day: day)
@@ -150,9 +158,10 @@ struct RootView: View {
             LogEditorView(log: draft.log,
                           initialContent: draft.content,
                           initialMinutes: draft.minutes,
-                          initialTagID: draft.tagID) { content, minutes, tagID, occurredAt in
+                          initialTagID: draft.tagID,
+                          initialNote: draft.note) { content, minutes, tagID, occurredAt, note in
                 saveLog(existing: draft.log, content: content, minutes: minutes,
-                        tagID: tagID, occurredAt: occurredAt)
+                        tagID: tagID, occurredAt: occurredAt, note: note)
             } onDelete: {
                 if let log = draft.log { context.delete(log); Haptics.rigid() }
             }
@@ -177,14 +186,16 @@ struct RootView: View {
                       onAddFuzzy: { fuzzyDraft = FuzzyDraft(event: nil) },
                       onTapExact: { exactDraft = ExactDraft(event: $0, day: nil) },
                       onTapFuzzy: { detail = $0 },
-                      onCompleteFuzzy: { complete(fuzzy: $0) })
+                      onCompleteFuzzy: { complete(fuzzy: $0) },
+                      onOpenQuickAdd: { showQuickAdd = true })
         case .focus:
-            PomodoroView().environmentObject(settings)
+            DeepenView(habitsMode: $deepenHabits).environmentObject(settings)
         case .records:
             RecordsView(onTapExact: { exactDraft = ExactDraft(event: $0, day: nil) },
                         onTapFuzzy: { detail = $0 },
                         onEditLog: { logDraft = LogDraft(log: $0, content: $0.content,
-                                                         minutes: $0.durationMinutes, tagID: $0.tagID) })
+                                                         minutes: $0.durationMinutes, tagID: $0.tagID,
+                                                         note: $0.note) })
         case .stats:
             StatsView()
         case .settings:
@@ -371,16 +382,37 @@ struct RootView: View {
     }
 
     private func saveLog(existing: ActivityLog?, content: String, minutes: Int,
-                         tagID: UUID?, occurredAt: Date) {
+                         tagID: UUID?, occurredAt: Date, note: String = "") {
         if let existing {
             existing.content = content
             existing.durationMinutes = minutes
             existing.tagID = tagID
             existing.occurredAt = occurredAt
+            existing.note = note
         } else {
             let created = ActivityLog(id: UUID(), content: content, durationMinutes: minutes,
-                                      tagID: tagID, occurredAt: occurredAt)
+                                      tagID: tagID, occurredAt: occurredAt, note: note)
             context.insert(created)
+        }
+        try? context.save()
+        Haptics.medium()
+    }
+
+    /// 一句话拆出来的草稿：有钟点落精确日程，只认出日期落缓冲池（窗口给三天）。
+    private func create(drafts: [QuickDraft]) {
+        for draft in drafts {
+            if draft.startMinute != nil {
+                context.insert(ExactEvent(title: draft.title,
+                                          startAt: draft.startAt,
+                                          endAt: draft.endAt))
+            } else {
+                let day = Clock.epochDay(draft.date)
+                context.insert(FuzzyEvent(id: UUID(), title: draft.title, note: "",
+                                          earliestEpochDay: day,
+                                          latestEpochDay: day + 2,
+                                          tagID: nil, status: FuzzyStatus.active,
+                                          createdAt: Date()))
+            }
         }
         try? context.save()
         Haptics.medium()
@@ -394,7 +426,7 @@ struct RootView: View {
         context.insert(log)
         try? context.save()
         Haptics.medium()
-        logDraft = LogDraft(log: log, content: log.content, minutes: 30, tagID: fuzzy.tagID)
+        logDraft = LogDraft(log: log, content: log.content, minutes: 30, tagID: fuzzy.tagID, note: "")
     }
 
     private func postpone(fuzzy: FuzzyEvent, days: Int) {

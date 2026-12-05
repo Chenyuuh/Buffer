@@ -11,18 +11,32 @@ struct StatsView: View {
         Statistics.week(logs: logs, tags: tags)
     }
 
+    @State private var weekMode = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("统计")
-                    .font(.system(size: 34, weight: .heavy))
-                    .foregroundStyle(Brand.ink)
+                HStack(alignment: .center) {
+                    Text("统计")
+                        .font(.system(size: 34, weight: .heavy))
+                        .foregroundStyle(Brand.ink)
+                    Spacer(minLength: 8)
+                    PillButton(title: "周历", selected: weekMode) {
+                        Haptics.soft()
+                        withAnimation(Motion.base) { weekMode.toggle() }
+                    }
+                }
+                .padding(.bottom, 2)
 
-                overview.staggerIn(0)
-                weekChart.staggerIn(1)
-                tagBreakdown.staggerIn(2)
-                poolHealth.staggerIn(3)
-                todaySummary.staggerIn(4)
+                if weekMode {
+                    WeekTimelineView()
+                } else {
+                    overview.staggerIn(0)
+                    weekChart.staggerIn(1)
+                    tagBreakdown.staggerIn(2)
+                    poolHealth.staggerIn(3)
+                    todaySummary.staggerIn(4)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

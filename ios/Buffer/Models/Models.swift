@@ -117,6 +117,8 @@ final class ActivityLog {
     var occurredAt: Date
     var exactEventID: UUID?
     var fuzzyEventID: UUID?
+    /// 事后补的一句话备注，只属于这条记录，不影响日程。
+    var note: String = ""
 
     init(
         id: UUID = UUID(),
@@ -125,7 +127,8 @@ final class ActivityLog {
         tagID: UUID? = nil,
         occurredAt: Date = Date(),
         exactEventID: UUID? = nil,
-        fuzzyEventID: UUID? = nil
+        fuzzyEventID: UUID? = nil,
+        note: String = ""
     ) {
         self.id = id
         self.content = content
@@ -134,6 +137,7 @@ final class ActivityLog {
         self.occurredAt = occurredAt
         self.exactEventID = exactEventID
         self.fuzzyEventID = fuzzyEventID
+        self.note = note
     }
 }
 
@@ -162,6 +166,58 @@ final class TodoItem {
         self.priority = priority
         self.createdAt = createdAt
         self.doneAt = doneAt
+    }
+}
+
+// MARK: - 习惯（Deepen · 和安卓 habits / habit_checkins 对齐）
+
+@Model
+final class Habit {
+    @Attribute(.unique) var id: UUID
+    var name: String
+    var emoji: String
+    var color: Int64        // ARGB
+    var dailyGoal: Int      // 每天目标次数
+    var unit: String
+    var createdAt: Date
+    var archived: Bool
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        emoji: String = "🌱",
+        color: Int64 = 0xFF4FAE7E,
+        dailyGoal: Int = 1,
+        unit: String = "次",
+        createdAt: Date = Date(),
+        archived: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.emoji = emoji
+        self.color = color
+        self.dailyGoal = max(dailyGoal, 1)
+        self.unit = unit
+        self.createdAt = createdAt
+        self.archived = archived
+    }
+}
+
+@Model
+final class HabitCheckIn {
+    /// `habitID-epochDay`，用字符串唯一键代替复合主键（SwiftData 不支持复合唯一）。
+    @Attribute(.unique) var key: String
+    var habitID: UUID
+    var epochDay: Int64
+    var count: Int
+    var updatedAt: Date
+
+    init(habitID: UUID, epochDay: Int64, count: Int = 1, updatedAt: Date = Date()) {
+        self.key = "\(habitID.uuidString)-\(epochDay)"
+        self.habitID = habitID
+        self.epochDay = epochDay
+        self.count = max(count, 1)
+        self.updatedAt = updatedAt
     }
 }
 

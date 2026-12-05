@@ -6,8 +6,9 @@ struct LogEditorView: View {
     var initialContent: String = ""
     var initialMinutes: Int = 30
     var initialTagID: UUID?
+    var initialNote: String = ""
 
-    var onSave: (_ content: String, _ minutes: Int, _ tagID: UUID?, _ occurredAt: Date) -> Void
+    var onSave: (_ content: String, _ minutes: Int, _ tagID: UUID?, _ occurredAt: Date, _ note: String) -> Void
     var onDelete: (() -> Void)?
 
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
@@ -17,6 +18,7 @@ struct LogEditorView: View {
     @State private var minutes = 30
     @State private var tagID: UUID?
     @State private var occurredAt = Date()
+    @State private var note = ""
     @State private var loaded = false
 
     /// 自定义时长（1…1440 分）
@@ -41,6 +43,8 @@ struct LogEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     BufferTextField(placeholder: "刚做完了什么？", text: $content)
+
+                    BufferTextField(placeholder: "备注（可不填）", text: $note, multiLine: true)
 
                     Text("用了多久")
                         .font(.system(size: 13, weight: .medium))
@@ -143,7 +147,8 @@ struct LogEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        onSave(content.trimmingCharacters(in: .whitespaces), minutes, tagID, occurredAt)
+                        onSave(content.trimmingCharacters(in: .whitespaces), minutes, tagID, occurredAt,
+                               note.trimmingCharacters(in: .whitespacesAndNewlines))
                         dismiss()
                     }
                     .disabled(!isValid)
@@ -192,11 +197,13 @@ struct LogEditorView: View {
             minutes = min(max(log.durationMinutes, 1), 1440)
             tagID = log.tagID
             occurredAt = log.occurredAt
+            note = log.note
         } else {
             content = initialContent
             minutes = min(max(initialMinutes, 1), 1440)
             tagID = initialTagID
             occurredAt = Date()
+            note = initialNote
         }
         // 已保存的时长不在预设里 → 直接展开自定义并回填
         if !durationPresets.contains(minutes) {

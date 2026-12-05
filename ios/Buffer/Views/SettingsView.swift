@@ -33,6 +33,7 @@ struct SettingsView: View {
     @State private var showClearConfirm = false
     @State private var message: String?
     @State private var notifyAuthorized = true
+    @State private var showCleanConfirm = false
 
     private var appVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
@@ -78,6 +79,12 @@ struct SettingsView: View {
             Button("好", role: .cancel) { message = nil }
         } message: {
             Text(message ?? "")
+        }
+        .confirmationDialog("合并重复记录？", isPresented: $showCleanConfirm, titleVisibility: .visible) {
+            Button("合并") { cleanDuplicates() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("同一分钟、同一内容、绑定同一条日程的记录会合成一条，保留最早的时间。")
         }
         .confirmationDialog("确定清空全部数据？", isPresented: $showClearConfirm, titleVisibility: .visible) {
             Button("清空", role: .destructive) { clearAll() }
@@ -185,10 +192,36 @@ struct SettingsView: View {
                 showImporter = true
             }
             settingDivider
+            rowButton(icon: "arrow.triangle.merge", tint: Brand.amber, title: "整理记录", detail: "合并同一分钟内的重复记录") {
+                showCleanConfirm = true
+            }
+            settingDivider
             rowButton(icon: "trash", tint: Color(hex: 0xC0482F), title: "清空所有数据", detail: "日程、缓冲池、记录、待办全部删除，不可恢复") {
                 showClearConfirm = true
             }
         }
+    }
+
+    private func cleanDuplicates() {
+        let logs = (try? context.fetch(FetchDescriptor<ActivityLog>())) ?? []
+        var seen: [String: ActivityLog] = [:]
+        var removed = 0
+        for log in logs.sorted(by: { $0.occurredAt < $1.occurredAt }) {
+            let minute = Int(log.occurredAt.timeIntervalSince1970 / 60)
+            let key = "\(log.content)|\(log.exactEventID?.uuidString ?? "-")|\(minute)"
+            if let keep = seen[key] {
+                if keep.tagID == nil { keep.tagID = log.tagID }
+                if keep.note.isEmpty { keep.note = log.note }
+                keep.durationMinutes = max(keep.durationMinutes, log.durationMinutes)
+                context.delete(log)
+                removed += 1
+            } else {
+                seen[key] = log
+            }
+        }
+        try? context.save()
+        Haptics.medium()
+        message = removed > 0 ? "合并了 \(removed) 条重复记录" : "记录很干净，没有要整理的"
     }
 
     private func rowButton(icon: String, tint: Color, title: String, detail: String, action: @escaping () -> Void) -> some View {
@@ -217,16 +250,32 @@ struct SettingsView: View {
     // MARK: 关于
 
     private var aboutGroup: some View {
-        InsetGroup(title: "关于") {
+        InsetGroup(title: "关于 Buffer") {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Buffer · v\(appVersion)")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Brand.ink.opacity(0.85))
-                Text("愿你从容，愿你快乐")
+                Text("精确 + 模糊双轨的时间管理：准点的事精确，不必准点的事留出窗口。数据只在本机。")
                     .font(.system(size: 12))
                     .foregroundStyle(Brand.inkSoft.opacity(0.75))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 8)
+
+            settingDivider
+            rowButton(icon: "checkmark.seal", tint: Brand.blue, title: "隐私说明", detail: "没有账号，没有服务器") {
+                message = "Buffer 的全部数据都存在这台手机上。备份由你自己导出；没有账号，也不会上传任何内容。使用情况只用于本机的生活小票（安卓版）。"
+            }
+            settingDivider
+            rowButton(icon: "doc.text", tint: Brand.ink.opacity(0.6), title: "开源许可", detail: "PolyForm Noncommercial 1.0.0") {
+                message = "Buffer 使用 PolyForm Noncommercial 1.0.0，禁止商用。界面基于 SwiftUI；安卓版使用 Jetpack Compose、Room、Glance、Kotlin（Apache 2.0），玻璃规范参考 glisse（MIT）。"
+            }
+            settingDivider
+            rowButton(icon: "arrow.up.right.square", tint: Brand.greenDeep, title: "检查更新", detail: "打开 GitHub Releases") {
+                if let url = URL(string: "https://github.com/Chenyuuh/Buffer/releases") {
+                    UIApplication.shared.open(url)
+                }
+            }
         }
     }
 

@@ -180,15 +180,17 @@ struct LogDTO: Codable {
     var occurredAt: Int64 = 0
     var exactEventId: Int64?
     var fuzzyEventId: Int64?
+    var note: String = ""
 
     enum CodingKeys: String, CodingKey {
-        case id, content, durationMinutes, tagId, occurredAt, exactEventId, fuzzyEventId
+        case id, content, durationMinutes, tagId, occurredAt, exactEventId, fuzzyEventId, note
     }
 
-    init(id: Int64, content: String, durationMinutes: Int, tagId: Int64?, occurredAt: Int64, exactEventId: Int64?, fuzzyEventId: Int64?) {
+    init(id: Int64, content: String, durationMinutes: Int, tagId: Int64?, occurredAt: Int64, exactEventId: Int64?, fuzzyEventId: Int64?, note: String = "") {
         self.id = id; self.content = content; self.durationMinutes = durationMinutes
         self.tagId = tagId; self.occurredAt = occurredAt
         self.exactEventId = exactEventId; self.fuzzyEventId = fuzzyEventId
+        self.note = note
     }
 
     init(from decoder: Decoder) throws {
@@ -200,6 +202,7 @@ struct LogDTO: Codable {
         occurredAt = try c.decodeIfPresent(Int64.self, forKey: .occurredAt) ?? 0
         exactEventId = try c.decodeIfPresent(Int64.self, forKey: .exactEventId)
         fuzzyEventId = try c.decodeIfPresent(Int64.self, forKey: .fuzzyEventId)
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? 
     }
 }
 
@@ -345,7 +348,8 @@ enum BackupService {
                 tagId: l.tagID.flatMap { tagIDs[$0] },
                 occurredAt: Int64(l.occurredAt.timeIntervalSince1970 * 1000),
                 exactEventId: l.exactEventID.flatMap { exactIDs[$0] },
-                fuzzyEventId: l.fuzzyEventID.flatMap { fuzzyIDs[$0] }
+                fuzzyEventId: l.fuzzyEventID.flatMap { fuzzyIDs[$0] },
+                note: l.note
             )
         }
         let dtoTodos = todos.enumerated().map { i, t in
@@ -462,7 +466,8 @@ enum BackupService {
                 tagID: dto.tagId.flatMap { tagMap[$0] },
                 occurredAt: dto.occurredAt > 0 ? Date(timeIntervalSince1970: Double(dto.occurredAt) / 1000) : Date(),
                 exactEventID: dto.exactEventId.flatMap { exactMap[$0] },
-                fuzzyEventID: dto.fuzzyEventId.flatMap { fuzzyMap[$0] }
+                fuzzyEventID: dto.fuzzyEventId.flatMap { fuzzyMap[$0] },
+                note: dto.note
             )
             context.insert(log)
             summary.logs += 1

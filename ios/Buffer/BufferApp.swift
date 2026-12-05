@@ -14,7 +14,9 @@ struct BufferApp: App {
             FuzzyEvent.self,
             ActivityLog.self,
             TodoItem.self,
-            PomodoroSession.self
+            PomodoroSession.self,
+            Habit.self,
+            HabitCheckIn.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         do {
