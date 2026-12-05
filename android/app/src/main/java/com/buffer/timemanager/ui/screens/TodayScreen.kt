@@ -180,6 +180,7 @@ fun TodayScreen(
     onFuzzyClick: (FuzzyEvent) -> Unit,
     onQuickAdd: () -> Unit,
     onOpenQuickAdd: () -> Unit = {},
+    quickAddAnchor: TapAnchor? = null,
     onOpenTodoComposer: () -> Unit,
     onToggleTodo: (Todo) -> Unit,
     onDeleteTodo: (Todo) -> Unit,
@@ -279,6 +280,7 @@ fun TodayScreen(
                     onDiagnostics = diagnostics,
                     onQuickAdd = onQuickAdd,
                     onOpenQuickAdd = onOpenQuickAdd,
+                    anchor = quickAddAnchor,
                     onCollapse = { hero = false },
                 )
             } else {
@@ -544,6 +546,7 @@ private fun HeroToday(
     onDiagnostics: () -> Unit,
     onQuickAdd: () -> Unit,
     onOpenQuickAdd: () -> Unit,
+    anchor: TapAnchor? = null,
     onCollapse: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -727,6 +730,7 @@ private fun HeroToday(
                     .then(quickMaterial)
                     .then(if (liquid) Modifier.tapScale(onClick = onOpenQuickAdd) else Modifier.clickable(onClick = onOpenQuickAdd))
                     .tourAnchor("home.quickAdd")
+                    .captureTapAnchor(anchor)
                     .padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

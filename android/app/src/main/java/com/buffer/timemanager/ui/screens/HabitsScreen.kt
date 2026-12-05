@@ -158,12 +158,6 @@ fun HabitsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "从一个每天都能做到的小事开始：读 10 页、喝够水、动一动。点右上角的 + 添加。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                )
                 Spacer(Modifier.height(14.dp))
                 DialogSecondaryButton(text = "添加第一个习惯", onClick = { adding = true })
             }
@@ -176,14 +170,6 @@ fun HabitsScreen(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = "长按一个习惯可以删除",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
         Spacer(Modifier.height(110.dp))
     }
 

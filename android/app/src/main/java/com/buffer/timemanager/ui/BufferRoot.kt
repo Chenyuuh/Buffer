@@ -489,6 +489,8 @@ fun BufferRoot(
 
     // 弹窗缩放起点：记录最近一次点击元素的窗口中心
     val anchor = remember { TapAnchor() }
+    // 首页「说一句」单独一个锚点：和日历共用会被后布局的控件覆盖。
+    val quickAddAnchor = remember { TapAnchor() }
 
 
     // 切 tab 记一条面包屑（LaunchedEffect：每次切换只写一次）
@@ -810,6 +812,7 @@ fun BufferRoot(
                         onFuzzyClick = { event -> detail = event },
                         onQuickAdd = { showAddChooser = true },
                         onOpenQuickAdd = { quickAddOpen = true },
+                        quickAddAnchor = quickAddAnchor,
                         onOpenTodoComposer = { todoComposer = true },
                         onToggleTodo = { todo -> scope.launch { repo.toggleTodo(todo) } },
                         onDeleteTodo = { todo -> scope.launch { repo.deleteTodo(todo) } },
@@ -1003,6 +1006,7 @@ fun BufferRoot(
         QuickAddOverlay(
             visible = quickAddOpen,
             today = today,
+            anchor = quickAddAnchor,
             onDismiss = { quickAddOpen = false },
             onCreate = { drafts ->
                 scope.launch {
@@ -1037,7 +1041,6 @@ fun BufferRoot(
                         }
                     }
                 }
-                quickAddOpen = false
             },
         )
 

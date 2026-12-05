@@ -227,7 +227,7 @@ fun SettingsScreen(
             InsetDivider()
             SettingSwitchRow(
                 title = "首页默认展开",
-                subtitle = "关掉时启动是收起态，点日期再展开",
+                subtitle = null,
                 checked = settings.homeExpandedByDefault,
                 onChange = { scope.launch { store.setHomeExpandedByDefault(it) } },
             )
@@ -237,12 +237,6 @@ fun SettingsScreen(
                     text = "UI 风格",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "玻璃保留背景，底栏选中项在支持的设备上显示边缘折射",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -265,11 +259,6 @@ fun SettingsScreen(
                                 text = "玻璃浓淡",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "越淡越能看清背景，越厚字越清楚",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Text(
@@ -309,7 +298,7 @@ fun SettingsScreen(
         ) {
             SettingSwitchRow(
                 title = "结束提示音",
-                subtitle = "计时结束时响一声",
+                subtitle = null,
                 checked = settings.pomodoroSoundEnabled,
                 onChange = { scope.launch { store.setPomodoroSoundEnabled(it) } },
             )
@@ -401,7 +390,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.AutoAwesome,
                 tint = MaterialTheme.colorScheme.primary,
                 title = "使用引导",
-                subtitle = "压暗屏幕，一步一步指出每个按钮在哪",
+                subtitle = null,
                 onClick = onStartTour,
             )
             InsetDivider()
@@ -409,7 +398,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Chat,
                 tint = MaterialTheme.colorScheme.primary,
                 title = "意见反馈",
-                subtitle = "打开 GitHub Issues",
+                subtitle = null,
                 onClick = {
                     runCatching {
                         context.startActivity(
@@ -452,7 +441,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Refresh,
                 tint = MaterialTheme.colorScheme.tertiary,
                 title = "整理记录",
-                subtitle = "合并重复、补齐分类",
+                subtitle = null,
                 onClick = {
                     scope.launch {
                         val plan = withContext(Dispatchers.IO) { repo.logCleanupPlan() }
@@ -491,7 +480,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Shield,
                 tint = MaterialTheme.colorScheme.tertiary,
                 title = "隐私说明",
-                subtitle = "数据只在这台手机上",
+                subtitle = null,
                 onClick = { showPrivacy = true },
             )
             InsetDivider()

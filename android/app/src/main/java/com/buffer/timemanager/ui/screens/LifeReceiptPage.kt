@@ -193,7 +193,7 @@ private fun PermissionCard(onOpen: () -> Unit) {
                 )
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    text = "用来统计今天用了哪些 App、各自多久。数据只留在这台手机里，不联网、不上传。",
+                    text = "用来统计今天各 App 的使用时长，数据只留在这台手机。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -246,14 +246,6 @@ private fun EmptyReceiptCard(today: LocalDate, hiddenCount: Int = 0) {
             modifier = Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "授权后如果这里还是空的，多半是系统把记录清掉了。",
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             textAlign = TextAlign.Center,
         )
     }
@@ -345,12 +337,6 @@ private fun ReceiptCard(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "统计范围：今天 00:00 到现在，只算手机前台时间。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-        )
     }
 }
 
@@ -590,7 +576,7 @@ private fun AppHideDialog(
     BufferDialog(
         onDismiss = onDismiss,
         title = app.label,
-        subtitle = "这条使用记录要怎么处理？",
+        subtitle = null,
         actions = {
             LiquidActionButton(
                 text = "永久不显示",
@@ -663,7 +649,7 @@ private fun HiddenAppsDialog(
     BufferDialog(
         onDismiss = onDismiss,
         title = "已隐藏的应用",
-        subtitle = "恢复之后下一次刷新就会重新出现",
+        subtitle = null,
         actions = {
             LiquidActionButton(
                 text = "关闭",

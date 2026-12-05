@@ -450,7 +450,7 @@ private fun DayDetailDialog(
     BufferDialog(
         onDismiss = onDismiss,
         title = "${day.monthDay()} ${day.weekday()}",
-        subtitle = if (logs.isEmpty()) "这一天还没有记录" else "点一条记录，可以补一句备注",
+        subtitle = if (logs.isEmpty()) "这一天还没有记录" else null,
         actions = {
             LiquidActionButton(
                 text = "关闭",
@@ -546,7 +546,7 @@ private fun DayLogItem(
             BufferTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                placeholder = "备注（比如：和谁、做到哪一步）",
+                placeholder = "备注",
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
             )

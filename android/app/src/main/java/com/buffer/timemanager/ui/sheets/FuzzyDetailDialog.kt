@@ -323,7 +323,7 @@ fun FuzzyDetailDialog(
                     text = if (active) {
                         "紧迫度 $pct% · ${stageShort(liveUrgency.stage)}"
                     } else {
-                        "拖水面粗调 · 点 ± 改天数"
+                        " "
                     },
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
