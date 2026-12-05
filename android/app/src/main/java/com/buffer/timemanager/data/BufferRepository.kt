@@ -186,10 +186,18 @@ class BufferRepository(
     private fun nextOccurrence(event: ExactEvent): ExactEvent? {
         val start = event.startAt.toLocalDateTime()
         val end = event.endAt.toLocalDateTime()
-        val nextStart = when (event.repeatRule) {
-            RepeatRule.DAILY -> start.plusDays(1)
-            RepeatRule.WEEKLY -> start.plusDays(7)
-            RepeatRule.MONTHLY -> start.plusMonths(1)
+        val nextStart = when {
+            event.repeatRule == RepeatRule.DAILY -> start.plusDays(1)
+            event.repeatRule == RepeatRule.WEEKDAYS -> nextMatchingDate(
+                start,
+                (1..5).map { java.time.DayOfWeek.of(it) }.toSet(),
+            )
+            RepeatRule.isWeeklyDays(event.repeatRule) -> nextMatchingDate(
+                start,
+                RepeatRule.daysOf(event.repeatRule).map { java.time.DayOfWeek.of(it) }.toSet(),
+            )
+            event.repeatRule == RepeatRule.WEEKLY -> start.plusDays(7)
+            event.repeatRule == RepeatRule.MONTHLY -> start.plusMonths(1)
             else -> return null
         }
         val shift = Duration.between(start, nextStart)
@@ -200,6 +208,17 @@ class BufferRepository(
             done = false,
             createdAt = System.currentTimeMillis()
         )
+    }
+
+    /** 下一次落在这些星期几上的同一时刻。 */
+    private fun nextMatchingDate(
+        from: java.time.LocalDateTime,
+        days: Set<java.time.DayOfWeek>,
+    ): java.time.LocalDateTime {
+        if (days.isEmpty()) return from.plusWeeks(1)
+        var date = from.toLocalDate().plusDays(1)
+        while (date.dayOfWeek !in days) date = date.plusDays(1)
+        return date.atTime(from.toLocalTime())
     }
 
     // ---------------------------------------------------------------- 模糊日程

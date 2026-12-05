@@ -68,6 +68,9 @@ fun ExactEditorDialog(
     initialEnd: LocalTime,
     // 从「重复日程」进来时，重复先替用户选好，少点一次
     initialRepeat: String = RepeatRule.NONE,
+    // 只有从「重复日程」或编辑已有重复项时，才展开重复设置；
+    // 普通精确日程的「更多选项」里不再出现“重复”。
+    allowRepeat: Boolean = false,
     onDismiss: () -> Unit,
     onSubmit: (
         title: String,
@@ -97,6 +100,20 @@ fun ExactEditorDialog(
     var tagId by remember(key) { mutableStateOf(base?.tagId) }
     var reminder by remember(key) { mutableStateOf(base?.reminderOffsetMinutes ?: ReminderOffset.FIFTEEN) }
     var repeat by remember(key) { mutableStateOf(base?.repeatRule ?: initialRepeat) }
+    val repeatMode = when {
+        repeat == RepeatRule.DAILY -> RepeatRule.DAILY
+        repeat == RepeatRule.WEEKDAYS -> RepeatRule.WEEKDAYS
+        repeat == RepeatRule.MONTHLY -> RepeatRule.MONTHLY
+        repeat == RepeatRule.WEEKLY || RepeatRule.isWeeklyDays(repeat) -> RepeatRule.WEEKLY
+        else -> RepeatRule.NONE
+    }
+    var repeatDays by remember(key) {
+        mutableStateOf(
+            RepeatRule.daysOf(base?.repeatRule ?: initialRepeat)
+                .ifEmpty { listOf(startDay.dayOfWeek.value) }
+                .toSet(),
+        )
+    }
 
     var pickTarget by remember { mutableStateOf(0) } // 0=开始日期 1=结束日期
     var showPicker by remember { mutableStateOf(false) }
@@ -126,7 +143,12 @@ fun ExactEditorDialog(
                 onClick = {
                     if (valid && startAt != null && endAt != null) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onSubmit(title.trim(), note.trim(), startAt, endAt, tagId, reminder, repeat)
+                        val effectiveRepeat = if (!allowRepeat) {
+                            base?.repeatRule ?: RepeatRule.NONE
+                        } else {
+                            repeat
+                        }
+                        onSubmit(title.trim(), note.trim(), startAt, endAt, tagId, reminder, effectiveRepeat)
                     }
                 },
             )
@@ -247,16 +269,48 @@ fun ExactEditorDialog(
             Spacer(Modifier.height(6.dp))
             ReminderSelector(value = reminder, onChange = { reminder = it })
 
-            Spacer(Modifier.height(12.dp))
-            DialogFieldLabel("重复")
-            Spacer(Modifier.height(6.dp))
-            ChipRow {
-                RepeatRule.all.forEach { rule ->
-                    PillButton(
-                        text = RepeatRule.label(rule),
-                        selected = repeat == rule,
-                        onClick = { repeat = rule },
-                    )
+            if (allowRepeat) {
+                Spacer(Modifier.height(12.dp))
+                DialogFieldLabel("重复")
+                Spacer(Modifier.height(6.dp))
+                ChipRow {
+                    listOf(
+                        RepeatRule.DAILY,
+                        RepeatRule.WEEKDAYS,
+                        RepeatRule.WEEKLY,
+                        RepeatRule.MONTHLY,
+                    ).forEach { mode ->
+                        PillButton(
+                            text = RepeatRule.label(mode),
+                            selected = repeatMode == mode,
+                            onClick = {
+                                repeat = when (mode) {
+                                    RepeatRule.DAILY -> RepeatRule.DAILY
+                                    RepeatRule.WEEKDAYS -> RepeatRule.WEEKDAYS
+                                    RepeatRule.WEEKLY -> RepeatRule.weekly(repeatDays)
+                                    else -> RepeatRule.MONTHLY
+                                }
+                            },
+                        )
+                    }
+                }
+                if (repeatMode == RepeatRule.WEEKLY) {
+                    Spacer(Modifier.height(8.dp))
+                    ChipRow {
+                        (1..7).forEach { day ->
+                            PillButton(
+                                text = "周" + "一二三四五六日"[day - 1],
+                                selected = day in repeatDays,
+                                onClick = {
+                                    val next = if (day in repeatDays) repeatDays - day else repeatDays + day
+                                    if (next.isNotEmpty()) {
+                                        repeatDays = next
+                                        repeat = RepeatRule.weekly(next)
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
 

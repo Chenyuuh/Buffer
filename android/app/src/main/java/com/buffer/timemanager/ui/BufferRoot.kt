@@ -1248,7 +1248,7 @@ fun BufferRoot(
                         day = today,
                         start = LocalTime.of(9, 0),
                         end = LocalTime.of(18, 0),
-                        presetRepeat = RepeatRule.DAILY,
+                        presetRepeat = RepeatRule.WEEKLY,
                     )
                 }
                 AddChoiceRow(
@@ -1324,6 +1324,7 @@ fun BufferRoot(
             initialStart = form.start,
             initialEnd = form.end,
             initialRepeat = form.presetRepeat,
+            allowRepeat = form.presetRepeat != RepeatRule.NONE || form.base?.repeats == true,
             onDismiss = { exactForm = null },
             onSubmit = { title, note, startAt, endAt, tagId, reminder, repeat ->
                 scope.launch {

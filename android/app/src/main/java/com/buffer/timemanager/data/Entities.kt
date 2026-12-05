@@ -119,15 +119,37 @@ data class Todo(
 object RepeatRule {
     const val NONE = "NONE"
     const val DAILY = "DAILY"
+    const val WEEKDAYS = "WEEKDAYS"
     const val WEEKLY = "WEEKLY"
     const val MONTHLY = "MONTHLY"
 
-    val all = listOf(NONE, DAILY, WEEKLY, MONTHLY)
+    private const val WEEKLY_PREFIX = "WEEKLY:"
 
-    fun label(rule: String): String = when (rule) {
-        DAILY -> "每天"
-        WEEKLY -> "每周"
-        MONTHLY -> "每月"
+    val all = listOf(NONE, DAILY, WEEKDAYS, WEEKLY, MONTHLY)
+
+    /** 「每周一、三、五」存成 `WEEKLY:1,3,5`（1 = 周一，7 = 周日）。 */
+    fun weekly(days: Collection<Int>): String {
+        val picked = days.filter { it in 1..7 }.distinct().sorted()
+        return if (picked.isEmpty()) WEEKLY else WEEKLY_PREFIX + picked.joinToString(",")
+    }
+
+    fun isWeeklyDays(rule: String): Boolean = rule.startsWith(WEEKLY_PREFIX)
+
+    fun daysOf(rule: String): List<Int> = if (!isWeeklyDays(rule)) {
+        emptyList()
+    } else {
+        rule.removePrefix(WEEKLY_PREFIX)
+            .split(',')
+            .mapNotNull { it.toIntOrNull() }
+            .filter { it in 1..7 }
+    }
+
+    fun label(rule: String): String = when {
+        rule == DAILY -> "每天"
+        rule == WEEKDAYS -> "工作日"
+        rule == MONTHLY -> "每月"
+        rule == WEEKLY -> "每周"
+        isWeeklyDays(rule) -> daysOf(rule).joinToString("、") { "周" + "一二三四五六日"[it - 1] }
         else -> "不重复"
     }
 }

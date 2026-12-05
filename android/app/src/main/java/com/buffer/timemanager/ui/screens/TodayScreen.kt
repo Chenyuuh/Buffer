@@ -1064,7 +1064,7 @@ private fun ExactCard(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = event.startAt.hhmm(),
-                        fontSize = 20.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.3).sp,
                         color = cs.onSurface.copy(alpha = contentAlpha),
@@ -1073,8 +1073,8 @@ private fun ExactCard(
                         modifier = Modifier.alignByBaseline(),
                     )
                     Text(
-                        text = " – ",
-                        fontSize = 14.sp,
+                        text = "–",
+                        fontSize = 13.sp,
                         color = cs.onSurfaceVariant.copy(alpha = timeAlpha * contentAlpha),
                         maxLines = 1,
                         softWrap = false,
@@ -1082,7 +1082,7 @@ private fun ExactCard(
                     )
                     Text(
                         text = event.endAt.hhmm(),
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = cs.onSurfaceVariant.copy(alpha = timeAlpha * contentAlpha),
                         maxLines = 1,
                         softWrap = false,

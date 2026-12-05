@@ -26,6 +26,8 @@ object QuickAddParser {
         fun startAt(): LocalDateTime? = startMinute?.let { date.atTime(it / 60, it % 60) }
     }
 
+    private class DateMatch(val date: LocalDate, val range: IntRange)
+
     private val cnDigits = mapOf(
         '零' to 0, '〇' to 0, '一' to 1, '二' to 2, '两' to 2, '三' to 3,
         '四' to 4, '五' to 5, '六' to 6, '七' to 7, '八' to 8, '九' to 9,
@@ -35,10 +37,10 @@ object QuickAddParser {
     private fun cnNumber(token: String): Int? {
         if (token.isEmpty()) return null
         token.toIntOrNull()?.let { return it }
+        if (token == "十") return 10
         if (token.length == 1) return cnDigits[token[0]]
         val tenIndex = token.indexOf('十')
         if (tenIndex < 0) {
-            // 「二十三」以外还有「两」「三」这种单字，交给上面处理
             return token.mapNotNull { cnDigits[it] }
                 .takeIf { it.size == token.length }
                 ?.fold(0) { acc, d -> acc * 10 + d }
@@ -59,6 +61,7 @@ object QuickAddParser {
             "今晚" to "今天晚上", "今夜" to "今天晚上",
             "明早" to "明天早上", "明晚" to "明天晚上", "明儿早" to "明天早上",
             "今早" to "今天早上", "今儿早" to "今天早上",
+            "后早" to "后天早上",
         ).forEach { (from, to) -> text = text.replace(from, to) }
         val cnHour = Regex("""([一二两三四五六七八九十]{1,3})\s*([点时])""")
         text = cnHour.replace(text) { m ->
@@ -66,7 +69,7 @@ object QuickAddParser {
             "${n}点"
         }
         // 「点二十」「点零五」这种省略「分」的写法
-        val cnMinute = Regex("""(\d{1,2})\s*点\s*([一二两三四五六七八九十]{1,3})(?![月号周])""")
+        val cnMinute = Regex("""(\d{1,2})\s*点\s*([一二两三四五六七八九十]{1,3})(?![月号周星期])""")
         text = cnMinute.replace(text) { m ->
             val n = cnNumber(m.groupValues[2]) ?: return@replace m.value
             "${m.groupValues[1]}点${n}分"
@@ -85,21 +88,46 @@ object QuickAddParser {
         "晚上" to 12, "夜里" to 12, "晚" to 12,
     )
 
-    private val dateTomorrow = Regex("""(明天|明日|大后天|后天|今天|今日)""")
-    private val dateWeekday = Regex("""(下周末|这周末|本周末|下周|下星期|下礼拜|(?:周|星期|礼拜)([一二三四五六日天]))""")
-    private val dateMonthDay = Regex("""(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]""")
-    private val dateDayOnly = Regex("""(\d{1,2})\s*号""")
+    // 日期：按「越具体越先匹配」排序 ------------------------------------------------
+    private val namedDays = listOf(
+        "大后天" to 3L, "大后日" to 3L,
+        "后天" to 2L, "后日" to 2L,
+        "明天" to 1L, "明日" to 1L, "明儿" to 1L,
+        "今天" to 0L, "今日" to 0L, "今儿" to 0L,
+        "隔天" to 1L, "次日" to 1L, "第二天" to 1L,
+    )
+    /** 「3 天后」「两个星期后」「半年后」 */
+    private val relativeAfter = Regex(
+        """(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:个)?\s*(天|日|周|星期|礼拜|月|年)\s*(?:之?后|以后)"""
+    )
+    /** 「过两天」「隔一周」「再过一个月」 */
+    private val relativeOver = Regex(
+        """(?:过|再过|隔)\s*(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:个)?\s*(天|日|周|星期|礼拜|月|年)\s*(?:之?后|以后)?"""
+    )
+    private val weekdayToken = Regex(
+        """(下下|下|这|本)?\s*(?:个)?\s*(?:周|星期|礼拜)\s*([一二三四五六日天])"""
+    )
+    private val weekendToken = Regex("""(下下|下|这|本)?\s*(?:个)?\s*周末""")
+    private val bareWeek = Regex("""(下下|下|这|本)\s*(?:个)?\s*(?:周|星期|礼拜)(?![一二三四五六日天末])""")
+    private val monthDayToken = Regex(
+        """(下下|下|这|本)?\s*(?:个)?\s*月\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*[日号]"""
+    )
+    private val monthEdgeToken = Regex("""(下下|下|这|本)?\s*(?:个)?\s*月\s*(初|中旬|中|底|末)""")
+    private val nextMonthToken = Regex("""(下下|下|这|本)?\s*(?:个)?\s*月(?![日号\d初底末中])""")
+    private val dayOnlyToken = Regex("""(\d{1,2}|[一二三四五六七八九十]{1,3})\s*号""")
+
     private val timeColon = Regex("""(\d{1,2})\s*[:：]\s*(\d{2})""")
     private val timeChinese = Regex(
         """(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|晚)?\s*(\d{1,2})\s*[点时]\s*(半|一刻|三刻|\d{1,2}\s*分?)?"""
     )
     private val timeRangeTail = Regex(
-        """(?:到|至|—|-|~|–)\s*(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|晚)?\s*(\d{1,2})\s*(?:[点时:：]\s*(\d{1,2})?\s*(?:分)?)?"""
+        """(?:到|至|—|-|~|–)\s*(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里|晚)?\s*(\d{1,2})\s*(?:[点时:：]\s*(\d{1,2})?\s*(半|一刻|三刻)?\s*(?:分)?)?"""
     )
-    // 「十分钟后」「一个半小时后」这类相对时间，直接按当前时刻往后推。
+    /** 「十分钟后」「一个半小时后」「一刻钟后」「一会儿」 */
     private val relativeTime = Regex(
-        """(半|\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:个)?\s*(小时|钟头|分钟)\s*(半)?\s*(?:之?后)"""
+        """(半|\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:个)?\s*(小时|钟头|分钟|刻钟)\s*(半)?\s*(?:之?后)"""
     )
+    private val soonToken = Regex("""(?:一会?儿|待会?儿|等会?儿|过会?儿)(?:之?后)?""")
 
     fun parse(input: String, today: LocalDate): List<Draft> {
         val clauses = input
@@ -114,7 +142,7 @@ object QuickAddParser {
             var text = normalizeTimeWords(clause)
             var matchedAny = false
 
-            // 0) 相对时间：「十分钟后」「一个半小时后」--------------------------------
+            // 0) 相对钟点：「十分钟后」「一个半小时后」「一会儿」------------------------
             val relative = relativeTime.find(text)
             if (relative != null) {
                 val amount = when (val raw = relative.groupValues[1]) {
@@ -126,10 +154,11 @@ object QuickAddParser {
                 if (amount != null) {
                     val minutes = when {
                         unit == "小时" || unit == "钟头" -> amount * 60 + if (extraHalf) 30 else 0
+                        unit == "刻钟" -> amount * 15
                         else -> amount + if (extraHalf) 30 else 0
                     }
                     if (minutes > 0) {
-                        val at = java.time.LocalDateTime.now().plusMinutes(minutes.toLong())
+                        val at = LocalDateTime.now().plusMinutes(minutes.toLong())
                         val title = cleanTitle(text.replace(relative.value, " "))
                         if (title.isNotBlank()) {
                             drafts += Draft(
@@ -143,70 +172,27 @@ object QuickAddParser {
                     }
                 }
             }
+            val soon = soonToken.find(text)
+            if (soon != null) {
+                val at = LocalDateTime.now().plusMinutes(30)
+                val title = cleanTitle(text.replace(soon.value, " "))
+                if (title.isNotBlank()) {
+                    drafts += Draft(
+                        title = title,
+                        date = at.toLocalDate(),
+                        startMinute = at.hour * 60 + at.minute,
+                        endMinute = (at.hour * 60 + at.minute + 60).coerceAtMost(23 * 60 + 59),
+                    )
+                }
+                return@forEach
+            }
 
             // 1) 日期 ------------------------------------------------------------------
-            var date: LocalDate? = null
-            val day = dateTomorrow.find(text)?.value
-            when (day) {
-                "今天", "今日" -> date = today
-                "明天", "明日" -> date = today.plusDays(1)
-                "后天" -> date = today.plusDays(2)
-                "大后天" -> date = today.plusDays(3)
-            }
-            if (day != null) {
-                text = text.removeRange(0, 0).replace(day, " ")
+            val match = resolveDate(text, today)
+            val date = match?.date
+            if (match != null) {
+                text = text.replaceRange(match.range, " ")
                 matchedAny = true
-            }
-
-            if (date == null) {
-                val weekdayMatch = dateWeekday.find(text)
-                if (weekdayMatch != null) {
-                    val token = weekdayMatch.value
-                    val target = when {
-                        token.endsWith("周末") -> 6 // 周六
-                        weekdayMatch.groupValues[2].isNotEmpty() -> weekdays[weekdayMatch.groupValues[2]] ?: 1
-                        else -> 1
-                    }
-                    date = when {
-                        token.startsWith("下周") || token.startsWith("下星期") || token.startsWith("下礼拜") ->
-                            nextWeek(today, target)
-                        else -> upcomingWeekday(today, target)
-                    }
-                    text = text.replace(token, " ")
-                    matchedAny = true
-                }
-            }
-
-            if (date == null) {
-                val monthDay = dateMonthDay.find(text)
-                if (monthDay != null) {
-                    val month = monthDay.groupValues[1].toIntOrNull()
-                    val dayOfMonth = monthDay.groupValues[2].toIntOrNull()
-                    if (month != null && dayOfMonth != null && month in 1..12 && dayOfMonth in 1..31) {
-                        runCatching { LocalDate.of(today.year, month, dayOfMonth) }.getOrNull()?.let { candidate ->
-                            date = if (candidate.isBefore(today.minusDays(30))) candidate.plusYears(1) else candidate
-                        }
-                        text = text.replace(monthDay.value, " ")
-                        matchedAny = true
-                    }
-                }
-            }
-
-            if (date == null) {
-                val dayOnly = dateDayOnly.find(text)
-                if (dayOnly != null) {
-                    val dayOfMonth = dayOnly.groupValues[1].toIntOrNull()
-                    if (dayOfMonth != null && dayOfMonth in 1..31) {
-                        val base = today.withDayOfMonth(1)
-                        var candidate = runCatching { base.withDayOfMonth(dayOfMonth) }.getOrNull()
-                        if (candidate != null && candidate.isBefore(today)) {
-                            candidate = runCatching { base.plusMonths(1).withDayOfMonth(dayOfMonth) }.getOrNull()
-                        }
-                        date = candidate
-                        text = text.replace(dayOnly.value, " ")
-                        matchedAny = true
-                    }
-                }
             }
 
             // 日期顺延：第二句起省略日期时沿用上一句
@@ -259,8 +245,14 @@ object QuickAddParser {
                     val hourRaw = range.groupValues[2].toIntOrNull()
                     val minuteRaw = range.groupValues[3].toIntOrNull() ?: 0
                     if (hourRaw != null && hourRaw in 0..24) {
-                        val hour = to24Hour(hourRaw, range.groupValues[1])
-                        val end = hour * 60 + minuteRaw
+                        var end = to24Hour(hourRaw, range.groupValues[1]) * 60 + when (range.groupValues[4]) {
+                            "半" -> 30
+                            "一刻" -> 15
+                            "三刻" -> 45
+                            else -> minuteRaw
+                        }
+                        // 「晚上八点到十点」：后半段省略时段词，按前半段补齐
+                        if (end <= startMinute && startMinute >= 12 * 60) end += 12 * 60
                         if (end in 0..1439 && end > startMinute) {
                             endMinute = end
                             text = text.replace(range.value, " ")
@@ -288,14 +280,119 @@ object QuickAddParser {
         return drafts
     }
 
-    private fun nextWeek(today: LocalDate, target: Int): LocalDate {
-        val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-        return monday.plusWeeks(1).plusDays((target - 1).toLong())
+    /** 依次尝试「今天/明天…」「三天后」「下周X」「周末」「X月X日」「月底」「X号」。 */
+    private fun resolveDate(text: String, today: LocalDate): DateMatch? {
+        namedDays.forEach { (word, offset) ->
+            val index = text.indexOf(word)
+            if (index >= 0) return DateMatch(today.plusDays(offset), index until index + word.length)
+        }
+
+        relativeAfter.find(text)?.let { m ->
+            cnNumber(m.groupValues[1])?.let { n ->
+                return DateMatch(addUnit(today, n, m.groupValues[2]), m.range)
+            }
+        }
+        relativeOver.find(text)?.let { m ->
+            cnNumber(m.groupValues[1])?.let { n ->
+                return DateMatch(addUnit(today, n, m.groupValues[2]), m.range)
+            }
+        }
+
+        weekdayToken.find(text)?.let { m ->
+            val target = weekdays[m.groupValues[2]] ?: return@let
+            val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+            val date = when (m.groupValues[1]) {
+                "下" -> monday.plusWeeks(1)
+                "下下" -> monday.plusWeeks(2)
+                "这", "本" -> monday
+                else -> today.plusDays(((target - today.dayOfWeek.value + 7) % 7).toLong())
+            }.plusDays((target - 1).toLong())
+            return DateMatch(date, m.range)
+        }
+
+        weekendToken.find(text)?.let { m ->
+            val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+            var date = when (m.groupValues[1]) {
+                "下" -> monday.plusWeeks(1)
+                "下下" -> monday.plusWeeks(2)
+                "这", "本" -> monday
+                else -> today.plusDays(((6 - today.dayOfWeek.value + 7) % 7).toLong())
+            }.plusDays(5)
+            // 周日说「这周末」，指的是已经过去的周六；顺延到下周
+            if (date.isBefore(today)) date = date.plusWeeks(1)
+            return DateMatch(date, m.range)
+        }
+
+        monthDayToken.find(text)?.let { m ->
+            val day = cnNumber(m.groupValues[2]) ?: return@let
+            if (day !in 1..31) return@let
+            val month = monthBase(today, m.groupValues[1])
+            val candidate = runCatching { month.withDayOfMonth(day) }.getOrNull() ?: return@let
+            return DateMatch(candidate, m.range)
+        }
+
+        monthEdgeToken.find(text)?.let { m ->
+            val month = monthBase(today, m.groupValues[1])
+            val date = when (m.groupValues[2]) {
+                "初" -> month
+                "中", "中旬" -> month.withDayOfMonth(15)
+                else -> month.plusMonths(1).minusDays(1)
+            }
+            val fixed = if (date.isBefore(today) && m.groupValues[1].isEmpty()) {
+                when (m.groupValues[2]) {
+                    "初" -> month.plusMonths(1)
+                    "中", "中旬" -> month.plusMonths(1).withDayOfMonth(15)
+                    else -> date
+                }
+            } else date
+            return DateMatch(fixed, m.range)
+        }
+
+        nextMonthToken.find(text)?.let { m ->
+            val month = monthBase(today, m.groupValues[1])
+            return DateMatch(month, m.range)
+        }
+
+        bareWeek.find(text)?.let { m ->
+            val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+            val date = when (m.groupValues[1]) {
+                "下" -> monday.plusWeeks(1)
+                "下下" -> monday.plusWeeks(2)
+                "这", "本" -> monday
+                else -> today.plusDays(((1 - today.dayOfWeek.value + 7) % 7).toLong())
+            }
+            return DateMatch(date, m.range)
+        }
+
+        dayOnlyToken.find(text)?.let { m ->
+            val day = cnNumber(m.groupValues[1]) ?: return@let
+            if (day !in 1..31) return@let
+            val base = today.withDayOfMonth(1)
+            var candidate = runCatching { base.withDayOfMonth(day) }.getOrNull() ?: return@let
+            if (candidate.isBefore(today)) {
+                candidate = runCatching { base.plusMonths(1).withDayOfMonth(day) }.getOrNull() ?: candidate
+            }
+            return DateMatch(candidate, m.range)
+        }
+
+        return null
     }
 
-    private fun upcomingWeekday(today: LocalDate, target: Int): LocalDate {
-        val delta = (target - today.dayOfWeek.value + 7) % 7
-        return today.plusDays(delta.toLong())
+    private fun addUnit(today: LocalDate, n: Int, unit: String): LocalDate = when (unit) {
+        "天", "日" -> today.plusDays(n.toLong())
+        "周", "星期", "礼拜" -> today.plusWeeks(n.toLong())
+        "月" -> today.plusMonths(n.toLong())
+        else -> today.plusYears(n.toLong())
+    }
+
+    /** 「下个月」= 下个月 1 号；「这个月」= 本月 1 号；不带前缀时取本月 1 号。 */
+    private fun monthBase(today: LocalDate, prefix: String): LocalDate {
+        val first = today.withDayOfMonth(1)
+        return when (prefix) {
+            "下" -> first.plusMonths(1)
+            "下下" -> first.plusMonths(2)
+            else -> first
+        }
     }
 
     private fun to24Hour(hour: Int, period: String?): Int {
