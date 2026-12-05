@@ -202,7 +202,7 @@ struct LogDTO: Codable {
         occurredAt = try c.decodeIfPresent(Int64.self, forKey: .occurredAt) ?? 0
         exactEventId = try c.decodeIfPresent(Int64.self, forKey: .exactEventId)
         fuzzyEventId = try c.decodeIfPresent(Int64.self, forKey: .fuzzyEventId)
-        note = try c.decodeIfPresent(String.self, forKey: .note) ?? 
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
     }
 }
 
