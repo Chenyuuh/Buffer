@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 75,
-  "versionName": "5.2.2",
+  "versionCode": 76,
+  "versionName": "5.2.3",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.2/Buffer-5.2.2.apk",
-  "sha256": "17c8fec2f9fa11326cd85a135af663911366787f4923d71df944e255c96a94f4",
-  "sizeBytes": 20688477,
-  "notes": ["发布v5.2.2：放缓常用转场、减少导航动画重组，重做使用引导"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.2"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.3/Buffer-5.2.3.apk",
+  "sha256": "a396bc32d5a9930b13cb649b1d987e417579146f13830e3a5e7e3068c8ada48b",
+  "sizeBytes": 20704865,
+  "notes": ["feat: 开屏预热、缓冲周月估算、中文时间、重复日程、专注弹窗，发布 5.2.3 (76)"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.3"
 }
