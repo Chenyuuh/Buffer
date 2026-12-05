@@ -15,13 +15,15 @@ struct BackupFile: Codable {
     var activityLogs: [LogDTO]
     var todos: [TodoDTO]
     var pomodoroSessions: [PomodoroDTO]
+    var habits: [HabitDTO]?
+    var habitCheckIns: [CheckInDTO]?
 
     static let formatName = "buffer-backup"
     static let currentSchema = 1
 
     enum CodingKeys: String, CodingKey {
         case format, schemaVersion, exportedAt, exportedAtText, appVersion
-        case tags, exactEvents, fuzzyEvents, activityLogs, todos, pomodoroSessions
+        case tags, exactEvents, fuzzyEvents, activityLogs, todos, pomodoroSessions, habits, habitCheckIns
     }
 
     init(from decoder: Decoder) throws {
@@ -37,9 +39,12 @@ struct BackupFile: Codable {
         activityLogs = try c.decodeIfPresent([LogDTO].self, forKey: .activityLogs) ?? []
         todos = try c.decodeIfPresent([TodoDTO].self, forKey: .todos) ?? []
         pomodoroSessions = try c.decodeIfPresent([PomodoroDTO].self, forKey: .pomodoroSessions) ?? []
+        habits = try c.decodeIfPresent([HabitDTO].self, forKey: .habits)
+        habitCheckIns = try c.decodeIfPresent([CheckInDTO].self, forKey: .habitCheckIns)
     }
 
-    init(tags: [TagDTO], exacts: [ExactDTO], fuzzies: [FuzzyDTO], logs: [LogDTO], todos: [TodoDTO], pomodoros: [PomodoroDTO], appVersion: String) {
+    init(tags: [TagDTO], exacts: [ExactDTO], fuzzies: [FuzzyDTO], logs: [LogDTO], todos: [TodoDTO],
+         pomodoros: [PomodoroDTO], habits: [HabitDTO], checkIns: [CheckInDTO], appVersion: String) {
         self.format = BackupFile.formatName
         self.schemaVersion = BackupFile.currentSchema
         self.exportedAt = Int64(Date().timeIntervalSince1970 * 1000)
@@ -53,6 +58,8 @@ struct BackupFile: Codable {
         self.activityLogs = logs
         self.todos = todos
         self.pomodoroSessions = pomodoros
+        self.habits = habits
+        self.habitCheckIns = checkIns
     }
 }
 
@@ -286,6 +293,24 @@ enum BackupError: LocalizedError {
     }
 }
 
+struct HabitDTO: Codable {
+    var id: Int64
+    var name: String
+    var emoji: String
+    var color: Int64
+    var dailyGoal: Int
+    var unit: String
+    var createdAt: Int64
+    var archived: Bool
+}
+
+struct CheckInDTO: Codable {
+    var habitId: Int64
+    var epochDay: Int64
+    var count: Int
+    var updatedAt: Int64
+}
+
 struct ImportSummary {
     var tags = 0
     var exacts = 0
@@ -293,9 +318,11 @@ struct ImportSummary {
     var logs = 0
     var todos = 0
     var pomodoros = 0
+    var habits = 0
+    var checkIns = 0
 
-    var total: Int { tags + exacts + fuzzies + logs + todos + pomodoros }
-    var text: String { "标签 \(tags) · 日程 \(exacts) · 缓冲 \(fuzzies) · 记录 \(logs) · 随手记 \(todos) · 番茄 \(pomodoros)" }
+    var total: Int { tags + exacts + fuzzies + logs + todos + pomodoros + habits + checkIns }
+    var text: String { "标签 \(tags) · 日程 \(exacts) · 缓冲 \(fuzzies) · 记录 \(logs) · 随手记 \(todos) · 番茄 \(pomodoros) · 习惯 \(habits) · 打卡 \(checkIns)" }
 }
 
 @MainActor
@@ -308,6 +335,22 @@ enum BackupService {
         let logs = try context.fetch(FetchDescriptor<ActivityLog>(sortBy: [SortDescriptor(\.occurredAt)]))
         let todos = try context.fetch(FetchDescriptor<TodoItem>(sortBy: [SortDescriptor(\.createdAt)]))
         let pomodoros = try context.fetch(FetchDescriptor<PomodoroSession>(sortBy: [SortDescriptor(\.startTime)]))
+
+        let habits = try context.fetch(FetchDescriptor<Habit>(sortBy: [SortDescriptor(\.createdAt)]))
+        let checkIns = try context.fetch(FetchDescriptor<HabitCheckIn>(sortBy: [SortDescriptor(\.epochDay)]))
+        var habitIDs: [UUID: Int64] = [:]
+        let dtoHabits = habits.enumerated().map { index, habit in
+            let id = Int64(index + 1)
+            habitIDs[habit.id] = id
+            return HabitDTO(id: id, name: habit.name, emoji: habit.emoji, color: habit.color,
+                            dailyGoal: habit.dailyGoal, unit: habit.unit,
+                            createdAt: Int64(habit.createdAt.timeIntervalSince1970 * 1000), archived: habit.archived)
+        }
+        let dtoCheckIns = checkIns.compactMap { item -> CheckInDTO? in
+            guard let habitID = habitIDs[item.habitID] else { return nil }
+            return CheckInDTO(habitId: habitID, epochDay: item.epochDay, count: item.count,
+                              updatedAt: Int64(item.updatedAt.timeIntervalSince1970 * 1000))
+        }
 
         var tagIDs: [UUID: Int64] = [:]
         for (i, t) in tags.enumerated() { tagIDs[t.id] = Int64(i + 1) }
@@ -376,7 +419,7 @@ enum BackupService {
         let file = BackupFile(
             tags: dtoTags, exacts: dtoExacts, fuzzies: dtoFuzzies,
             logs: dtoLogs, todos: dtoTodos, pomodoros: dtoPomodoros,
-            appVersion: appVersion
+            habits: dtoHabits, checkIns: dtoCheckIns, appVersion: appVersion
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
@@ -401,7 +444,7 @@ enum BackupService {
         let file = try parse(data)
         var summary = ImportSummary()
 
-        // 覆盖式导入：先清空六张表
+        // 旧版备份没有习惯字段，恢复时保留本机习惯。
         for item in try context.fetch(FetchDescriptor<Tag>()) { context.delete(item) }
         for item in try context.fetch(FetchDescriptor<ExactEvent>()) { context.delete(item) }
         for item in try context.fetch(FetchDescriptor<FuzzyEvent>()) { context.delete(item) }
@@ -499,6 +542,29 @@ enum BackupService {
             )
             context.insert(session)
             summary.pomodoros += 1
+        }
+
+        if let habits = file.habits {
+            for item in try context.fetch(FetchDescriptor<HabitCheckIn>()) { context.delete(item) }
+            for item in try context.fetch(FetchDescriptor<Habit>()) { context.delete(item) }
+            var habitMap: [Int64: UUID] = [:]
+            for dto in habits where habitMap[dto.id] == nil {
+                let habit = Habit(name: dto.name, emoji: dto.emoji, color: dto.color, dailyGoal: dto.dailyGoal,
+                                  unit: dto.unit, createdAt: Date(timeIntervalSince1970: Double(dto.createdAt) / 1000),
+                                  archived: dto.archived)
+                context.insert(habit)
+                habitMap[dto.id] = habit.id
+                summary.habits += 1
+            }
+            var keys = Set<String>()
+            for dto in (file.habitCheckIns ?? []).sorted(by: { $0.updatedAt > $1.updatedAt }) {
+                guard let habitID = habitMap[dto.habitId] else { continue }
+                let checkIn = HabitCheckIn(habitID: habitID, epochDay: dto.epochDay, count: dto.count,
+                                           updatedAt: Date(timeIntervalSince1970: Double(dto.updatedAt) / 1000))
+                guard keys.insert(checkIn.key).inserted else { continue }
+                context.insert(checkIn)
+                summary.checkIns += 1
+            }
         }
 
         try context.save()

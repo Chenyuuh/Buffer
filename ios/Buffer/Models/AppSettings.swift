@@ -30,6 +30,9 @@ final class AppSettings: ObservableObject {
     @Published var fuzzyNotifyEnabled: Bool {
         didSet { defaults.set(fuzzyNotifyEnabled, forKey: Keys.fuzzyNotify) }
     }
+    @Published var homeExpandedByDefault: Bool {
+        didSet { defaults.set(homeExpandedByDefault, forKey: Keys.homeExpanded) }
+    }
     @Published var weekStartMonday: Bool {
         didSet { defaults.set(weekStartMonday, forKey: Keys.weekStart) }
     }
@@ -55,6 +58,7 @@ final class AppSettings: ObservableObject {
         static let themeMode = "theme_mode"
         static let reminders = "reminders_enabled"
         static let fuzzyNotify = "fuzzy_notify_enabled"
+        static let homeExpanded = "home_expanded_by_default"
         static let weekStart = "week_start_monday"
         static let digest = "daily_digest_enabled"
         static let onboarding = "has_seen_onboarding"
@@ -68,6 +72,7 @@ final class AppSettings: ObservableObject {
         themeMode = ThemeMode(rawValue: raw) ?? .system
         remindersEnabled = defaults.object(forKey: Keys.reminders) as? Bool ?? true
         fuzzyNotifyEnabled = defaults.object(forKey: Keys.fuzzyNotify) as? Bool ?? true
+        homeExpandedByDefault = defaults.bool(forKey: Keys.homeExpanded)
         weekStartMonday = defaults.object(forKey: Keys.weekStart) as? Bool ?? true
         dailyDigestEnabled = defaults.object(forKey: Keys.digest) as? Bool ?? true
         hasSeenOnboarding = defaults.object(forKey: Keys.onboarding) as? Bool ?? false

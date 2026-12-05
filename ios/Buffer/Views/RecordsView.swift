@@ -107,10 +107,10 @@ struct RecordsView: View {
 
     @ViewBuilder
     private func monthGroups(exacts: [ExactEvent]) -> some View {
-        let grouped = Dictionary(grouping: exacts) { Clock.monthDay($0.startAt) }
+        let grouped = Dictionary(grouping: exacts) { Clock.startOfDay($0.startAt) }
         ForEach(grouped.keys.sorted(by: >), id: \.self) { key in
             VStack(alignment: .leading, spacing: 6) {
-                Text(key)
+                Text(Clock.monthDay(key))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Brand.ink.opacity(0.45))
                 ForEach(grouped[key] ?? []) { event in
@@ -145,13 +145,7 @@ struct RecordsView: View {
                 }
             }
             .padding(12)
-            .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.3), lineWidth: 0.8)
-            }
+            .glassPanel(corner: 18, tier: .thin, interactive: true)
         }
         .buttonStyle(PressableStyle(scale: 0.985))
     }
@@ -178,13 +172,7 @@ struct RecordsView: View {
                     .foregroundStyle(Brand.ink.opacity(0.4))
             }
             .padding(12)
-            .background {
-                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.3), lineWidth: 0.8)
-            }
+            .glassPanel(corner: 18, tier: .thin, interactive: true)
         }
         .buttonStyle(PressableStyle(scale: 0.985))
     }
@@ -194,22 +182,23 @@ struct RecordsView: View {
             RoundedRectangle(cornerRadius: 2)
                 .fill(color(for: log.tagID))
                 .frame(width: 4, height: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(log.content)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Brand.ink.opacity(0.88))
-                Text("\(Clock.monthDay(log.occurredAt)) \(Clock.hm(log.occurredAt))" + (log.durationMinutes > 0 ? " · \(Clock.durationText(log.durationMinutes))" : ""))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Brand.ink.opacity(0.45))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Button {
-                onEditLog(log)
-            } label: {
-                Text("改")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Brand.green)
+            Button { onEditLog(log) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(log.content)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Brand.ink)
+                    if !log.note.isEmpty {
+                        Text(log.note)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Brand.inkSoft)
+                            .lineLimit(2)
+                    }
+                    Text("\(Clock.monthDay(log.occurredAt)) \(Clock.hm(log.occurredAt))" + (log.durationMinutes > 0 ? " · \(Clock.durationText(log.durationMinutes))" : ""))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Brand.inkSoft)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             Button {
@@ -224,12 +213,6 @@ struct RecordsView: View {
             .buttonStyle(.plain)
         }
         .padding(12)
-        .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.3), lineWidth: 0.8)
-        }
+        .glassPanel(corner: 18, tier: .thin)
     }
 }

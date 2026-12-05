@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct StatsView: View {
+    var weekStartsMonday: Bool
+    var onEditLog: (ActivityLog) -> Void
     @Query(sort: \ActivityLog.occurredAt, order: .reverse) private var logs: [ActivityLog]
     @Query(sort: \ExactEvent.startAt) private var exacts: [ExactEvent]
     @Query private var fuzzies: [FuzzyEvent]
@@ -29,7 +31,7 @@ struct StatsView: View {
                 .padding(.bottom, 2)
 
                 if weekMode {
-                    WeekTimelineView()
+                    WeekTimelineView(weekStartsMonday: weekStartsMonday, onEditLog: onEditLog)
                 } else {
                     overview.staggerIn(0)
                     weekChart.staggerIn(1)

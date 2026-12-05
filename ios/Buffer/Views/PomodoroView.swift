@@ -4,9 +4,9 @@ import SwiftData
 struct PomodoroView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
     @Query(sort: \PomodoroSession.createdAt, order: .reverse) private var sessions: [PomodoroSession]
 
+    @Binding var scheduleToStart: ExactEvent?
     @State private var minutes = 25
     @State private var note = ""
     /// 计时状态提到 ObservableObject，和全屏专注层共用同一份剩余秒数。
@@ -49,7 +49,19 @@ struct PomodoroView: View {
         }
         .onAppear {
             timer.refresh()
-            presentFocusOverlayIfNeeded()
+            if let schedule = scheduleToStart {
+                scheduleToStart = nil
+                if isActive {
+                    presentFocusOverlayIfNeeded()
+                } else {
+                    autoCompleteIfNeeded()
+                    minutes = 25
+                    note = schedule.title
+                    start(scheduleID: schedule.id)
+                }
+            } else {
+                presentFocusOverlayIfNeeded()
+            }
         }
         .fullScreenCover(isPresented: $showFocusOverlay) {
             FocusOverlayView(
@@ -248,12 +260,12 @@ struct PomodoroView: View {
         String(format: "%02d:%02d", remaining / 60, remaining % 60)
     }
 
-    private func start() {
+    private func start(scheduleID: UUID? = nil) {
         Haptics.medium()
         settings.startFocus(minutes: minutes, prompt: note)
         // 对齐基准时刻：直接把 endAt 当 now 会显示成 25:01。
         timer.reset()
-        let session = PomodoroSession(id: UUID(), startTime: Date(), plannedDuration: minutes,
+        let session = PomodoroSession(id: UUID(), scheduleID: scheduleID, startTime: Date(), plannedDuration: minutes,
                                       completed: false, note: note, phase: PomodoroPhase.focus,
                                       createdAt: Date())
         context.insert(session)

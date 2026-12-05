@@ -3,6 +3,8 @@ import SwiftData
 
 /// 统计 → 周历：一周一条时间轴，点某天在下方列出当天记录。
 struct WeekTimelineView: View {
+    var weekStartsMonday: Bool
+    var onEditLog: (ActivityLog) -> Void
     @Query(sort: \ActivityLog.occurredAt, order: .reverse) private var logs: [ActivityLog]
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
 
@@ -11,22 +13,22 @@ struct WeekTimelineView: View {
 
     private let gutter: CGFloat = 34
 
-    private var monday: Date {
+    private var weekStart: Date {
         let cal = Clock.localCalendar
         let today = Clock.today()
         let weekday = cal.component(.weekday, from: today) // 1 = Sunday
-        let back = (weekday + 5) % 7
+        let back = weekStartsMonday ? (weekday + 5) % 7 : weekday - 1
         let start = cal.date(byAdding: .day, value: -back, to: cal.startOfDay(for: today)) ?? today
         return cal.date(byAdding: .day, value: weekOffset * 7, to: start) ?? start
     }
 
     private var days: [Date] {
         let cal = Clock.localCalendar
-        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: weekStart) }
     }
 
     private var weekLogs: [ActivityLog] {
-        let start = monday
+        let start = weekStart
         let end = Clock.localCalendar.date(byAdding: .day, value: 7, to: start) ?? start
         return logs.filter { $0.occurredAt >= start && $0.occurredAt < end }
     }
@@ -73,7 +75,7 @@ struct WeekTimelineView: View {
 
             Spacer()
 
-            Text("\(Clock.monthDay(monday)) – \(Clock.monthDay(days.last ?? monday))")
+            Text("\(Clock.monthDay(weekStart)) – \(Clock.monthDay(days.last ?? weekStart))")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Brand.ink)
 
@@ -190,23 +192,27 @@ struct WeekTimelineView: View {
                 EmptyHint(text: "这天还没有记录")
             } else {
                 ForEach(list) { log in
-                    HStack(spacing: 8) {
-                        Text(Clock.hm(log.occurredAt))
-                            .font(.system(size: 12, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Brand.ink.opacity(0.55))
-                        Text(log.content)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Brand.ink.opacity(0.85))
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if log.durationMinutes > 0 {
-                            Text(Clock.durationText(log.durationMinutes))
-                                .font(.system(size: 11))
-                                .foregroundStyle(Brand.ink.opacity(0.4))
+                    Button { onEditLog(log) } label: {
+                        HStack(spacing: 8) {
+                            Text(Clock.hm(log.occurredAt))
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(Brand.ink.opacity(0.55))
+                            Text(log.content)
+                                .font(.system(size: 13))
+                                .foregroundStyle(Brand.ink.opacity(0.85))
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            if log.durationMinutes > 0 {
+                                Text(Clock.durationText(log.durationMinutes))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Brand.ink.opacity(0.4))
+                            }
                         }
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 2)
+                    .buttonStyle(.plain)
                 }
             }
         }

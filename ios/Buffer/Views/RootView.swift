@@ -29,7 +29,7 @@ enum AppTab: Int, CaseIterable {
 private enum DialogRoute {
     case add, quickAdd, calendar, day(Date)
     case exact(ExactEvent?, Date?), fuzzy(FuzzyEvent?), fuzzyDetail(FuzzyEvent)
-    case log(LogDraft), habit(Habit?)
+    case log(LogDraft), habit(Habit?), focus(ExactEvent)
 }
 
 private struct LogDraft {
@@ -38,6 +38,7 @@ private struct LogDraft {
     var minutes: Int
     var tagID: UUID?
     var note: String = ""
+    var exactID: UUID?
 }
 
 struct RootView: View {
@@ -52,6 +53,7 @@ struct RootView: View {
     @State private var tab: AppTab = .today
     @State private var homeExpanded = false
     @State private var deepenHabits = false
+    @State private var focusSchedule: ExactEvent?
     @State private var dialog: DialogRoute?
     @State private var didSeed = false
     @State private var keyboardVisible = false
@@ -117,6 +119,7 @@ struct RootView: View {
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: homeExpanded)
         .task { seedIfNeeded() }
+        .onChange(of: settings.homeExpandedByDefault, initial: true) { _, value in homeExpanded = value }
         .task(id: plan) {
             if let plan { await ReminderService.shared.schedule(plan.entries) }
         }
@@ -177,9 +180,22 @@ struct RootView: View {
             LogEditorView(log: draft.log, initialContent: draft.content, initialMinutes: draft.minutes,
                           initialTagID: draft.tagID, initialNote: draft.note) { content, minutes, tagID, occurredAt, note in
                 saveLog(existing: draft.log, content: content, minutes: minutes,
-                        tagID: tagID, occurredAt: occurredAt, note: note)
+                        tagID: tagID, occurredAt: occurredAt, note: note, exactID: draft.exactID)
             } onDelete: {
                 if let log = draft.log { context.delete(log); Haptics.rigid() }
+            }
+        case .focus(let event):
+            GlassDialogForm(title: event.title) {
+                Text("\(Clock.timeText(event.startAt))–\(Clock.timeText(event.endAt))")
+                    .foregroundStyle(Brand.inkSoft)
+            } actions: {
+                GlassDialogButton(title: "开始25分钟专注", primary: true) {
+                    focusSchedule = event
+                    deepenHabits = false
+                    tab = .focus
+                    present(nil)
+                }
+                GlassDialogButton(title: "取消") { present(nil) }
             }
         case .habit(let habit):
             HabitEditorView(habit: habit) { name, emoji, color, goal in
@@ -212,21 +228,24 @@ struct RootView: View {
                       onOpenCalendar: { present(.calendar) },
                       onAddExact: { present(.exact(nil, nil)) },
                       onAddFuzzy: { present(.fuzzy(nil)) },
-                      onTapExact: { present(.exact($0, nil)) },
+                      onTapExact: { if dialog == nil { present(.exact($0, nil)) } },
+                      onFocusExact: { present(.focus($0)) },
+                      onLogExact: { event in
+                          present(.log(LogDraft(log: nil, content: "完成了：\(event.title)", minutes: 30,
+                                                tagID: event.tagID, exactID: event.id)))
+                      },
                       onTapFuzzy: { present(.fuzzyDetail($0)) },
                       onCompleteFuzzy: { complete(fuzzy: $0) },
                       onOpenQuickAdd: { present(.quickAdd) },
                       onOpenAdd: { present(.add) })
         case .focus:
-            DeepenView(habitsMode: $deepenHabits, onEditHabit: { present(.habit($0)) })
+            DeepenView(habitsMode: $deepenHabits, focusSchedule: $focusSchedule, onEditHabit: { present(.habit($0)) })
         case .records:
             RecordsView(onTapExact: { present(.exact($0, nil)) },
                         onTapFuzzy: { present(.fuzzyDetail($0)) },
-                        onEditLog: { present(.log(LogDraft(log: $0, content: $0.content,
-                                                          minutes: $0.durationMinutes, tagID: $0.tagID,
-                                                          note: $0.note))) })
+                        onEditLog: openLog)
         case .stats:
-            StatsView()
+            StatsView(weekStartsMonday: settings.weekStartMonday, onEditLog: openLog)
         case .settings:
             SettingsView(settings: settings, onNotificationPermissionChange: { notificationRefresh += 1 })
         }
@@ -291,7 +310,7 @@ struct RootView: View {
     }
 
     private var addChooser: some View {
-        GlassDialogForm(title: "记点什么？") {
+        GlassDialogForm(title: "新建") {
             VStack(spacing: 10) {
                 choiceRow("精确日程", icon: "calendar", tint: Brand.blue) { present(.exact(nil, nil)) }
                 choiceRow("缓冲事项", icon: "bolt", tint: Brand.green) { present(.fuzzy(nil)) }
@@ -365,8 +384,13 @@ struct RootView: View {
         Haptics.medium()
     }
 
+    private func openLog(_ log: ActivityLog) {
+        present(.log(LogDraft(log: log, content: log.content, minutes: log.durationMinutes,
+                              tagID: log.tagID, note: log.note)))
+    }
+
     private func saveLog(existing: ActivityLog?, content: String, minutes: Int,
-                         tagID: UUID?, occurredAt: Date, note: String = "") {
+                         tagID: UUID?, occurredAt: Date, note: String, exactID: UUID?) {
         if let existing {
             existing.content = content
             existing.durationMinutes = minutes
@@ -375,7 +399,7 @@ struct RootView: View {
             existing.note = note
         } else {
             let created = ActivityLog(id: UUID(), content: content, durationMinutes: minutes,
-                                      tagID: tagID, occurredAt: occurredAt, note: note)
+                                      tagID: tagID, occurredAt: occurredAt, exactEventID: exactID, note: note)
             context.insert(created)
         }
         try? context.save()

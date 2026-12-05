@@ -22,6 +22,8 @@ struct TodayView: View {
     var onAddExact: () -> Void = {}
     var onAddFuzzy: () -> Void = {}
     var onTapExact: (ExactEvent) -> Void = { _ in }
+    var onFocusExact: (ExactEvent) -> Void = { _ in }
+    var onLogExact: (ExactEvent) -> Void = { _ in }
     var onTapFuzzy: (FuzzyEvent) -> Void = { _ in }
     var onCompleteFuzzy: (FuzzyEvent) -> Void = { _ in }
     var onOpenQuickAdd: () -> Void = {}
@@ -275,10 +277,30 @@ struct TodayView: View {
                             exactRow(event)
                                 .staggerIn(index)
                         }
-                        ForEach(Array(doneExacts.enumerated()), id: \.element.id) { index, event in
-                            exactRow(event)
-                                .opacity(0.5)
-                                .staggerIn(index + openExacts.count)
+                        if !doneExacts.isEmpty {
+                            SectionHeader(title: "已完成", count: doneExacts.count)
+                            VStack(spacing: 0) {
+                                ForEach(doneExacts) { event in
+                                    Button { onLogExact(event) } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: "checkmark")
+                                                .foregroundStyle(Brand.greenDeep)
+                                            Text(event.title)
+                                                .strikethrough()
+                                                .foregroundStyle(Brand.inkSoft)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .font(.system(size: 14, weight: .medium))
+                                        .padding(.horizontal, 12)
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityHint("补记活动记录")
+                                }
+                            }
+                            .glassPanel(corner: 20, tier: .thin)
                         }
                     }
                 }
@@ -325,16 +347,14 @@ struct TodayView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 12)
-            .background {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(.ultraThinMaterial)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
-            }
+            .glassPanel(corner: 20, tier: .thin, interactive: true)
         }
         .buttonStyle(PressableStyle(scale: 0.98))
+        .simultaneousGesture(LongPressGesture().onEnded { _ in
+            Haptics.soft()
+            onFocusExact(event)
+        })
+        .accessibilityAction(named: Text("开始专注")) { onFocusExact(event) }
     }
 
     // MARK: 右栏：缓冲池

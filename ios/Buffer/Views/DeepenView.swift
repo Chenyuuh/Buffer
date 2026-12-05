@@ -4,6 +4,7 @@ import SwiftUI
 struct DeepenView: View {
     @EnvironmentObject private var settings: AppSettings
     @Binding var habitsMode: Bool
+    @Binding var focusSchedule: ExactEvent?
     var onEditHabit: (Habit?) -> Void
 
     @Namespace private var thumbSpace
@@ -26,7 +27,7 @@ struct DeepenView: View {
                 HabitsView(onEdit: onEditHabit)
                     .transition(.opacity)
             } else {
-                PomodoroView()
+                PomodoroView(scheduleToStart: $focusSchedule)
                     .environmentObject(settings)
                     .transition(.opacity)
             }

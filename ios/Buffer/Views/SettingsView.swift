@@ -113,6 +113,10 @@ struct SettingsView: View {
                 }
             }
             .padding(.vertical, 10)
+            settingDivider
+            toggleRow("周一作为一周开始", isOn: $settings.weekStartMonday)
+            settingDivider
+            toggleRow("首页默认展开", isOn: $settings.homeExpandedByDefault)
         }
     }
 
@@ -147,13 +151,11 @@ struct SettingsView: View {
 
     private var reminderGroup: some View {
         InsetGroup(title: "提醒") {
-            toggleRow("精确日程提醒", detail: "到点前按你设置的时间提醒一次", isOn: $settings.remindersEnabled)
+            toggleRow("精确日程提醒", isOn: $settings.remindersEnabled)
             settingDivider
-            toggleRow("缓冲节点提醒", detail: "窗口过半、快结束时各提醒一次", isOn: $settings.fuzzyNotifyEnabled)
+            toggleRow("缓冲节点提醒", isOn: $settings.fuzzyNotifyEnabled)
             settingDivider
-            toggleRow("每天 8:30 一句话摘要", detail: "今天有什么、哪件快到期，两行看完", isOn: $settings.dailyDigestEnabled)
-            settingDivider
-            toggleRow("每周从周一算起", detail: "影响统计里的周划分", isOn: $settings.weekStartMonday)
+            toggleRow("每天8:30一句话摘要", isOn: $settings.dailyDigestEnabled)
         }
     }
 
@@ -165,22 +167,12 @@ struct SettingsView: View {
             .padding(.leading, 18)
     }
 
-    private func toggleRow(_ title: String, detail: String, isOn: Binding<Bool>) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Brand.ink.opacity(0.88))
-                Text(detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Brand.ink.opacity(0.45))
-            }
-            Spacer(minLength: 0)
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(Brand.green)
-        }
-        .padding(.vertical, 9)
+    private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .font(.system(size: 15))
+            .foregroundStyle(Brand.ink)
+            .tint(Brand.green)
+            .padding(.vertical, 9)
     }
 
     // MARK: 数据
@@ -216,7 +208,7 @@ struct SettingsView: View {
         var removed = 0
         for log in logs.sorted(by: { $0.occurredAt < $1.occurredAt }) {
             let minute = Int(log.occurredAt.timeIntervalSince1970 / 60)
-            let key = "\(log.content)|\(log.exactEventID?.uuidString ?? "-")|\(minute)"
+            let key = "\(log.content)|\(log.exactEventID?.uuidString ?? "-")|\(log.fuzzyEventID?.uuidString ?? "-")|\(minute)"
             if let keep = seen[key] {
                 if keep.tagID == nil { keep.tagID = log.tagID }
                 if keep.note.isEmpty { keep.note = log.note }
@@ -317,6 +309,7 @@ struct SettingsView: View {
                 let summary = try BackupService.importFile(data, context: context)
                 message = "导入完成：\(summary.text)"
             } catch {
+                context.rollback()
                 message = error.localizedDescription
             }
         }
