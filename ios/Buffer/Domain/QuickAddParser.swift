@@ -57,7 +57,7 @@ enum QuickAddParser {
             }
 
             let range = extractTimeRange(sentence)
-            let title = cleanupTitle(sentence, range: range.texts)
+            let title = cleanupTitle(sentence, range: range)
             let name = title.isEmpty ? "新事项" : title
 
             if let start = range.start {
