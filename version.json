@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 74,
-  "versionName": "5.2.1",
+  "versionCode": 75,
+  "versionName": "5.2.2",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.1/Buffer-5.2.1.apk",
-  "sha256": "18d06960c96d71fff10c40739b407cfc67d43ba6fef0803a7714b8f878825252",
-  "sizeBytes": 20688481,
-  "notes": ["feat: 液态底栏改为单颗流动玻璃、上方留净空，经典模式保持原样，发布 5.2.1 (74)"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.1"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.2/Buffer-5.2.2.apk",
+  "sha256": "17c8fec2f9fa11326cd85a135af663911366787f4923d71df944e255c96a94f4",
+  "sizeBytes": 20688477,
+  "notes": ["发布v5.2.2：放缓常用转场、减少导航动画重组，重做使用引导"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.2"
 }
