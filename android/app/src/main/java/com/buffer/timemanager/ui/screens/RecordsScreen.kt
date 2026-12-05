@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,7 @@ import com.buffer.timemanager.ui.components.staggerEnter
 import com.buffer.timemanager.domain.Statistics
 import com.buffer.timemanager.domain.durationTextOf
 import com.buffer.timemanager.domain.hhmm
+import com.buffer.timemanager.domain.monthDay
 import com.buffer.timemanager.domain.monthDayText
 import com.buffer.timemanager.domain.effectiveUrgency
 import com.buffer.timemanager.domain.windowText
@@ -67,6 +69,8 @@ import com.buffer.timemanager.ui.components.PageHeader
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.tour.tourAnchor
 import com.buffer.timemanager.ui.components.SectionHeader
+import com.buffer.timemanager.ui.sheets.MonthPickerDialog
+import com.buffer.timemanager.domain.toLocalDateTime
 import java.time.LocalDate
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +101,9 @@ fun RecordsScreen(
     val ctx = LocalContext.current
     SideEffect { CrashLog.breadcrumb(ctx, "compose=RecordsScreen") }
     var filter by remember { mutableIntStateOf(0) }
+    // 默认只看最近两天；从右上角日历挑一天就只看那天，再点这个胶囊回到默认。
+    var pickedDay by remember { mutableStateOf<LocalDate?>(null) }
+    var showMonthPicker by remember { mutableStateOf(false) }
     val entrancePlaying = rememberEntrancePlayback("records")
     val current = RecordFilter.entries[filter]
 
@@ -105,6 +112,16 @@ fun RecordsScreen(
         fuzzies.sortedWith(compareByDescending<FuzzyEvent> { it.status == FuzzyStatus.ACTIVE }.thenByDescending { it.createdAt })
     }
     val sortedLogs = remember(logs) { logs.sortedByDescending { it.occurredAt } }
+    // 「最近」＝今天 + 昨天；点了日历就只剩那一天。
+    val recentDays = remember(today) { setOf(today, today.minusDays(1)) }
+    val visibleLogs = remember(sortedLogs, pickedDay, recentDays) {
+        val keep = pickedDay?.let { setOf(it) } ?: recentDays
+        sortedLogs.filter { it.occurredAt.toLocalDateTime().toLocalDate() in keep }
+    }
+    val logGroups = remember(visibleLogs) {
+        visibleLogs.groupBy { it.occurredAt.toLocalDateTime().toLocalDate() }
+            .toSortedMap(compareByDescending { it })
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 96.dp),
@@ -112,7 +129,31 @@ fun RecordsScreen(
     ) {
         item {
             Column {
-                PageHeader(title = "记录", horizontalPadding = 0.dp)
+                PageHeader(
+                    title = "记录",
+                    horizontalPadding = 0.dp,
+                    trailing = {
+                        if (pickedDay != null) {
+                            PillButton(
+                                text = pickedDay!!.monthDay().removeSuffix("日"),
+                                selected = true,
+                                onClick = { pickedDay = null },
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        LiquidIconButton(
+                            onClick = { showMonthPicker = true },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.CalendarMonth,
+                                contentDescription = "按日期看记录",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                )
                 Row(
                     modifier = Modifier.tourAnchor("records.filter"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -182,32 +223,60 @@ fun RecordsScreen(
         }
 
         if (current == RecordFilter.ALL || current == RecordFilter.LOG) {
-            item {
-                Spacer(Modifier.height(4.dp))
-                SectionHeader(
-                    title = "活动记录",
-                    count = sortedLogs.size,
-                    accent = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-            if (sortedLogs.isEmpty()) {
-                item { EmptyMark(Icons.Rounded.Timer, widthFraction = 0.5f) }
-            } else {
-                itemsIndexed(sortedLogs, key = { _, it -> "log-${it.id}" }) { index, log ->
-                    RecordLogRow(
-                        log = log,
-                        tags = tags,
-                        modifier = Modifier
-                            .animateItem()
-                            .staggerEnter(index, entrancePlaying)
-                            .captureTapAnchor(anchor),
-                        onClick = { onLogClick(log) },
-                        onDelete = { onDeleteLog(log) },
+            if (logGroups.isEmpty()) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    SectionHeader(
+                        title = "活动记录",
+                        count = 0,
+                        accent = MaterialTheme.colorScheme.tertiary,
                     )
+                    EmptyMark(Icons.Rounded.Timer, widthFraction = 0.5f)
+                }
+            } else {
+                logGroups.forEach { (day, dayLogs) ->
+                    item(key = "log-head-$day") {
+                        Spacer(Modifier.height(4.dp))
+                        SectionHeader(
+                            title = dayLabel(day, today),
+                            count = dayLogs.size,
+                            accent = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                    itemsIndexed(dayLogs, key = { _, it -> "log-${it.id}" }) { index, log ->
+                        RecordLogRow(
+                            log = log,
+                            tags = tags,
+                            modifier = Modifier
+                                .animateItem()
+                                .staggerEnter(index, entrancePlaying)
+                                .captureTapAnchor(anchor),
+                            onClick = { onLogClick(log) },
+                        )
+                    }
                 }
             }
         }
     }
+
+    if (showMonthPicker) {
+        MonthPickerDialog(
+            initial = pickedDay ?: today,
+            onPick = { day ->
+                pickedDay = day
+                showMonthPicker = false
+            },
+            onDismiss = { showMonthPicker = false },
+            anchor = anchor,
+        )
+    }
+}
+
+/** 日期分段的小标题：今天、昨天，更早的直接写日期。 */
+private fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
+    today -> "今天"
+    today.minusDays(1) -> "昨天"
+    else -> day.monthDay()
 }
 
 @Composable
@@ -399,100 +468,82 @@ private fun RecordLogRow(
     tags: List<Tag>,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onDelete: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
+    val endAt = log.occurredAt + log.durationMinutes * 60_000L
+    RecordRowShell(
+        onClick = onClick,
+        accent = MaterialTheme.colorScheme.tertiary,
+        modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier.padding(start = 11.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(top = 2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = log.occurredAt.monthDayText(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.width(6.dp))
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = log.occurredAt.hhmm(),
-                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.3).sp,
                         color = MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.alignByBaseline(),
                     )
+                    if (log.durationMinutes > 0) {
+                        Text(
+                            text = " – ",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                        Text(
+                            text = endAt.hhmm(),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                    }
+                }
+                if (log.durationMinutes > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = durationTextOf(log.durationMinutes.toLong()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    )
+                }
+                val tag = tags.firstOrNull { it.id == log.tagId }
+                if (tag != null) {
                     Spacer(Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
                             .size(6.dp)
                             .background(
-                                androidx.compose.ui.graphics.Color(Statistics.tagColorOf(tags, log.tagId)),
+                                androidx.compose.ui.graphics.Color(Statistics.tagColorOf(tags, tag.id)),
                                 CircleShape,
                             ),
                     )
-                    if (log.tagId != null) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = Statistics.tagNameOf(tags, log.tagId),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        )
-                    }
                 }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = log.content,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (log.note.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = log.content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (log.durationMinutes > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "· " + durationTextOf(log.durationMinutes.toLong()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        )
-                    }
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    .tapScale {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onClick()
-                    }
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
                 Text(
-                    text = "改",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-            LiquidIconButton(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDelete()
-                },
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "删除记录",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.size(15.dp),
+                    text = log.note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

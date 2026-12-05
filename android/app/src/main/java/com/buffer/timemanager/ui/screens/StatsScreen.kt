@@ -67,6 +67,8 @@ import com.buffer.timemanager.domain.overlapsDay
 import com.buffer.timemanager.domain.startMillis
 import com.buffer.timemanager.io.CrashLog
 import com.buffer.timemanager.ui.components.BufferCard
+import com.buffer.timemanager.ui.components.ModeEntrance
+import com.buffer.timemanager.ui.components.ModeSwitchPill
 import com.buffer.timemanager.ui.components.PageHeader
 import com.buffer.timemanager.ui.components.PillButton
 import com.buffer.timemanager.ui.components.liquidPress
@@ -119,8 +121,9 @@ fun StatsScreen(
         PageHeader(
             title = mode.label,
             trailing = {
-                ModeSwitchButton(
-                    next = modes[(modeIndex + 1) % modes.size],
+                ModeSwitchPill(
+                    label = modes[(modeIndex + 1) % modes.size].label,
+                    icon = modes[(modeIndex + 1) % modes.size].icon,
                     modifier = Modifier.tourAnchor("stats.switch"),
                     onClick = { modeIndex = (modeIndex + 1) % modes.size },
                 )
@@ -128,7 +131,7 @@ fun StatsScreen(
         )
         Spacer(Modifier.height(10.dp))
         Box(modifier = Modifier.weight(1f)) {
-            ModeEntrance(modeIndex = modeIndex) {
+            ModeEntrance(key = modeIndex) {
             when (mode) {
                 StatsMode.OVERVIEW -> OverviewContent(today, logs, fuzzies, exacts, tags)
                 StatsMode.RECEIPT -> LifeReceiptPage(
@@ -149,101 +152,6 @@ fun StatsScreen(
                 )
             }
             }
-        }
-    }
-}
-
-/** 统计三种视图之间切换：轻微上推 + 淡入，只组合当前视图，不叠两页。 */
-@Composable
-private fun ModeEntrance(modeIndex: Int, content: @Composable () -> Unit) {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(modeIndex) {
-        progress.snapTo(0f)
-        progress.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 460f))
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val p = progress.value
-                alpha = (p * 1.8f).coerceAtMost(1f)
-                translationY = (1f - p) * 12.dp.toPx()
-                scaleX = 0.99f + 0.01f * p
-                scaleY = 0.99f + 0.01f * p
-            },
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun ModeSwitchButton(
-    next: StatsMode,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dark = LocalIsDarkTheme.current
-    val haptics = LocalHapticFeedback.current
-    val interaction = remember { MutableInteractionSource() }
-    val scope = rememberCoroutineScope()
-    // 点击时掠过一道高光：像液体被推着换向，而不是硬切
-    val sweep = remember { Animatable(0f) }
-    val accented = MaterialTheme.colorScheme.primary
-    Box(
-        modifier = modifier
-            .width(108.dp)
-            .height(34.dp)
-            .liquidPress(interaction)
-            .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        accented.copy(alpha = if (dark) 0.24f else 0.14f),
-                        Color.White.copy(alpha = if (dark) 0.06f else 0.16f),
-                    ),
-                ),
-            )
-            .drawBehind {
-                val progress = sweep.value
-                if (progress in 0.001f..0.999f) {
-                    val band = size.width * 0.55f
-                    val left = (size.width + band) * progress - band
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Transparent,
-                            0.45f to Color.White.copy(alpha = if (dark) 0.20f else 0.55f),
-                            1f to Color.Transparent,
-                            startX = left,
-                            endX = left + band,
-                        ),
-                    )
-                }
-            }
-            .clickable(interactionSource = interaction, indication = null) {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                scope.launch {
-                    sweep.snapTo(0f)
-                    sweep.animateTo(1f, tween(durationMillis = 320, easing = FastOutSlowInEasing))
-                    sweep.snapTo(0f)
-                }
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = next.icon,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = accented,
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = next.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
         }
     }
 }

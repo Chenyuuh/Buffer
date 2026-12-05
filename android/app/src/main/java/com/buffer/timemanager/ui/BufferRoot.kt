@@ -138,6 +138,7 @@ import com.buffer.timemanager.domain.isActive
 import com.buffer.timemanager.domain.overlapsDay
 import com.buffer.timemanager.domain.toLocalDateTime
 import com.buffer.timemanager.domain.effectiveUrgency
+import com.buffer.timemanager.ui.components.ModeEntrance
 import com.buffer.timemanager.ui.components.TapAnchor
 import com.buffer.timemanager.ui.components.captureTapAnchor
 import com.buffer.timemanager.ui.components.liquidTapRipple
@@ -186,6 +187,7 @@ import com.buffer.timemanager.ui.sheets.FuzzyDetailDialog
 import com.buffer.timemanager.ui.sheets.FuzzyEditorDialog
 import com.buffer.timemanager.ui.sheets.LogDialog
 import com.buffer.timemanager.ui.sheets.QuickAddOverlay
+import com.buffer.timemanager.ui.sheets.TodoComposerDialog
 import com.buffer.timemanager.ui.theme.Effects
 import com.buffer.timemanager.ui.theme.Motion
 import com.buffer.timemanager.ui.theme.Stillness
@@ -231,6 +233,12 @@ private data class LogForm(
     val id: Long? = null,
     /** 已有记录的原发生时间：改分类不该把这条记录挪到「刚刚」。 */
     val occurredAt: Long? = null,
+    /** 起止时间：记录页与编辑弹窗都按这一段来显示，时长由它算出来。 */
+    val startAt: Long? = null,
+    val endAt: Long? = null,
+    val note: String = "",
+    /** 原记录本身：删除时不用再回查一遍全表。 */
+    val source: ActivityLog? = null,
 )
 
 /** 「记一笔」里排在「未分类」后面的最近标签个数。 */
@@ -825,14 +833,7 @@ fun BufferRoot(
                         forceCollapsed = tourSteps.getOrNull(tourIndex)?.anchor == "home.quickAdd",
                     )
 
-                    Tab.FOCUS -> Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = deepenPop.value
-                                scaleY = deepenPop.value
-                            },
-                    ) {
+                    Tab.FOCUS -> ModeEntrance(key = deepenHabits) {
                     if (deepenHabits) {
                         HabitsScreen(
                             today = today,
@@ -915,6 +916,10 @@ fun BufferRoot(
                                 fuzzyId = log.fuzzyEventId,
                                 id = log.id,
                                 occurredAt = log.occurredAt,
+                                startAt = log.occurredAt,
+                                endAt = log.occurredAt + log.durationMinutes * 60_000L,
+                                note = log.note,
+                                source = log,
                             )
                         },
                         onDeleteLog = { log -> scope.launch { repo.deleteLog(log) } },
@@ -994,7 +999,7 @@ fun BufferRoot(
         }
     }
 
-        TodoComposerOverlay(
+        TodoComposerDialog(
             visible = todoComposer,
             todos = todos,
             onDismiss = { todoComposer = false },
@@ -1328,12 +1333,16 @@ fun BufferRoot(
     }
 
     logForm?.let { form ->
+        val now = Clock.nowMillis()
         LogDialog(
             anchor = anchor,
             tags = tags,
             initialTitle = form.title,
-            initialMinutes = form.minutes,
+            initialStartAt = form.startAt ?: form.occurredAt ?: now,
+            initialEndAt = form.endAt
+                ?: ((form.occurredAt ?: now) + form.minutes.coerceAtLeast(1) * 60_000L),
             initialTagId = form.tagId,
+            initialNote = form.note,
             recentTagIds = recentTagIds,
             // 新建标签：写库拿到新 id 再回填选中，颜色由 repo 按调色板顺序取
             onCreateTag = { name, onCreated ->
@@ -1343,19 +1352,27 @@ fun BufferRoot(
                 }
             },
             onDismiss = { logForm = null },
-            onSave = { content, minutes, tagId ->
+            onDelete = form.source?.let { old ->
+                {
+                    scope.launch { repo.deleteLog(old) }
+                    logForm = null
+                }
+            },
+            onSave = { content, startAt, endAt, tagId, note ->
                 scope.launch {
                     // 有 id 就是改那一条；否则才是新增。
                     // 以前无条件 addLog，于是「改」之后原记录还在、又插一条新的，
                     // 记录页两条并存、统计也跟着翻倍。
+                    val minutes = ((endAt - startAt) / 60_000L).toInt().coerceAtLeast(0)
                     val log = ActivityLog(
                         id = form.id ?: 0L,
                         content = content,
                         durationMinutes = minutes,
                         tagId = tagId,
-                        occurredAt = form.occurredAt ?: Clock.nowMillis(),
+                        occurredAt = startAt,
                         exactEventId = form.exactId,
                         fuzzyEventId = form.fuzzyId,
+                        note = note,
                     )
                     if (form.id != null) repo.updateLog(log) else repo.addLog(log)
                 }
@@ -1662,249 +1679,6 @@ private fun TabEntrance(tabIndex: Int, content: @Composable () -> Unit) {
  */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun TodoComposerOverlay(
-    visible: Boolean,
-    todos: List<Todo>,
-    onDismiss: () -> Unit,
-    onAdd: (String) -> Unit,
-    onToggle: (Todo) -> Unit,
-    onDelete: (Todo) -> Unit,
-) {
-    if (!visible) return
-    val focus = remember { FocusRequester() }
-    var draft by remember { mutableStateOf("") }
-    val keyboard = LocalSoftwareKeyboardController.current
-
-    fun close() {
-        keyboard?.hide()
-        onDismiss()
-    }
-
-    val liquid = LocalUIStyle.current == UIStyle.LIQUID
-    val dark = LocalIsDarkTheme.current
-    val entry = remember { Animatable(if (liquid) 0f else 1f) }
-    BackHandler(enabled = visible) { close() }
-    LaunchedEffect(Unit) {
-        focus.requestFocus()
-        withFrameNanos { }
-        keyboard?.show()
-        entry.animateTo(1f, tween(210, easing = Motion.standard))
-    }
-
-    // 收键盘就收起这张卡：以前收起键盘卡片还留着，和首页那张随手记叠成两份。
-    // 先等键盘真的出现过一次再监听，否则刚弹出、键盘还没起来的这一帧会被误判成「收掉了」。
-    val imeVisible = WindowInsets.isImeVisible
-    var imeShown by remember { mutableStateOf(false) }
-    LaunchedEffect(imeVisible) {
-        if (imeVisible) {
-            imeShown = true
-        } else if (imeShown) {
-            close()
-        }
-    }
-
-    val shape = RoundedCornerShape(28.dp)
-    val material = if (liquid) {
-        Modifier.liquidMaterial(
-            shape,
-            opacity = if (Effects.glassBlurEnabled && Build.VERSION.SDK_INT >= 31) 0.42f else 0.75f,
-            edgeAlpha = 1.45f,
-        )
-    } else {
-        Modifier.shadow(22.dp, shape).clip(shape)
-            .background(if (dark) Color(0xFF20262A) else Color(0xFFFFFCF7))
-    }
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(Color.Black.copy(alpha = (if (liquid && dark) 0.23f else 0.16f) * entry.value))
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { close() },
-                ),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 10.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        val progress = entry.value
-                        alpha = progress
-                        translationY = 12.dp.toPx() * (1f - progress)
-                    }
-                    .then(material)
-                    .padding(14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "随手记",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    CountBadge(
-                        count = todos.count { !it.done },
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable { close() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "×",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BufferTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        placeholder = "随手记一句",
-                        modifier = Modifier.weight(1f),
-                        focusRequester = focus,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (draft.isBlank()) {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                }
-                            )
-                            .clickable(enabled = draft.isNotBlank()) {
-                                val text = draft.trim()
-                                if (text.isNotEmpty()) {
-                                    onAdd(text)
-                                    draft = ""
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Add,
-                            contentDescription = "添加待办",
-                            tint = if (draft.isBlank()) {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                if (todos.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 240.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        todos.forEach { todo ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 36.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clickable { onToggle(todo) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (todo.done) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    Color.Transparent
-                                                }
-                                            )
-                                            .border(
-                                                1.5.dp,
-                                                if (todo.done) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                                },
-                                                CircleShape,
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (todo.done) {
-                                            Icon(
-                                                Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(12.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = todo.content,
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (todo.done) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    textDecoration = if (todo.done) TextDecoration.LineThrough else null,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .clickable { onDelete(todo) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "×",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-
 /** 取得这一步要求的 tab 名（用于 LaunchedEffect 的 key，未用可忽略）。 */
 private fun stepTabOf(steps: List<TourStep>, index: Int): String? =
     steps.getOrNull(index)?.tab
