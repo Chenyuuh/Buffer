@@ -12,7 +12,7 @@ struct LogEditorView: View {
     var onDelete: (() -> Void)?
 
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeGlassDialog) private var dismiss
 
     @State private var content = ""
     @State private var minutes = 30
@@ -39,133 +39,127 @@ struct LogEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    BufferTextField(placeholder: "刚做完了什么？", text: $content)
+        GlassDialogForm(title: log == nil ? "记一笔" : "改记录") {
+            VStack(alignment: .leading, spacing: 14) {
+                BufferTextField(placeholder: "刚做完了什么？", text: $content, prominent: true)
 
-                    BufferTextField(placeholder: "备注（可不填）", text: $note, multiLine: true)
+                BufferTextField(placeholder: "备注（可不填）", text: $note, multiLine: true)
 
-                    Text("用了多久")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
+                Text("用了多久")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Brand.ink.opacity(0.6))
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        // 七个预设 + 自定义：放不下就换行，胶囊绝不压缩。
-                        FlowLayout(spacing: 8, lineSpacing: 8) {
-                            ForEach(durationPresets, id: \.self) { value in
-                                PillButton(title: "\(value) 分",
-                                           selected: minutes == value && !customActive) {
-                                    minutes = value
-                                    customFocused = false
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                        customActive = false
-                                        showCustomField = false
-                                    }
-                                }
-                            }
-                            PillButton(title: "自定义",
-                                       selected: customActive && customValue != nil) {
-                                openCustom()
-                            }
-                        }
-
-                        if showCustomField {
-                            HStack(spacing: 8) {
-                                HStack(spacing: 4) {
-                                    TextField("分钟", text: $customText)
-                                        .keyboardType(.numberPad)
-                                        .multilineTextAlignment(.trailing)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(Brand.ink)
-                                        .focused($customFocused)
-                                        .frame(width: 76)
-                                        .onChange(of: customText) { _, newValue in
-                                            let digits = String(newValue.filter { $0.isNumber }.prefix(4))
-                                            if digits != newValue {
-                                                customText = digits
-                                                return
-                                            }
-                                            if let value = customValue { minutes = value }
-                                        }
-                                    Text("分")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(Brand.ink.opacity(0.55))
-                                        .lineLimit(1)
-                                        .fixedSize()
-                                }
-                                .padding(.horizontal, 10)
-                                .frame(height: 34)
-                                .background(Capsule().fill(Color.white.opacity(0.26)))
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.40), lineWidth: 0.8))
-
-                                Button(action: commitCustom) {
-                                    Text("完成")
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(Brand.green)
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                        .padding(.horizontal, 14)
-                                        .frame(height: 34)
-                                        .background(Capsule().fill(Brand.green.opacity(0.14)))
-                                }
-                                .buttonStyle(.plain)
-
-                                Spacer(minLength: 0)
-                            }
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                        }
-                    }
-
-                    HStack {
-                        Text("时间")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(Brand.ink.opacity(0.6))
-                        Spacer()
-                        DatePicker("", selection: $occurredAt, displayedComponents: [.date, .hourAndMinute])
-                            .labelsHidden()
-                    }
-
-                    Text("标签")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
+                VStack(alignment: .leading, spacing: 8) {
+                    // 七个预设 + 自定义：放不下就换行，胶囊绝不压缩。
                     FlowLayout(spacing: 8, lineSpacing: 8) {
-                        PillButton(title: "未分类", selected: tagID == nil) { tagID = nil }
-                        ForEach(tags) { tag in
-                            PillButton(title: tag.name, selected: tagID == tag.id) { tagID = tag.id }
+                        ForEach(durationPresets, id: \.self) { value in
+                            PillButton(title: "\(value) 分",
+                                       selected: minutes == value && !customActive) {
+                                minutes = value
+                                customFocused = false
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                                    customActive = false
+                                    showCustomField = false
+                                }
+                            }
+                        }
+                        PillButton(title: "自定义",
+                                   selected: customActive && customValue != nil) {
+                            openCustom()
                         }
                     }
+
+                    if showCustomField {
+                        HStack(spacing: 8) {
+                            HStack(spacing: 4) {
+                                TextField("分钟", text: $customText)
+                                    .keyboardType(.numberPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Brand.ink)
+                                    .focused($customFocused)
+                                    .frame(width: 76)
+                                    .onChange(of: customText) { _, newValue in
+                                        let digits = String(newValue.filter { $0.isNumber }.prefix(4))
+                                        if digits != newValue {
+                                            customText = digits
+                                            return
+                                        }
+                                        if let value = customValue { minutes = value }
+                                    }
+                                Text("分")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Brand.ink.opacity(0.55))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                            .background(Capsule().fill(Color.white.opacity(0.26)))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.40), lineWidth: 0.8))
+
+                            Button(action: commitCustom) {
+                                Text("完成")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(Brand.green)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 34)
+                                    .background(Capsule().fill(Brand.green.opacity(0.14)))
+                            }
+                            .buttonStyle(.plain)
+
+                            Spacer(minLength: 0)
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
                 }
-                .padding(20)
+
+                HStack {
+                    Text("时间")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Brand.ink.opacity(0.6))
+                    Spacer()
+                    DatePicker("", selection: $occurredAt, displayedComponents: [.date, .hourAndMinute])
+                        .labelsHidden()
+                }
+
+                Text("标签")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Brand.ink.opacity(0.6))
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    PillButton(title: "未分类", selected: tagID == nil) { tagID = nil }
+                    ForEach(tags) { tag in
+                        PillButton(title: tag.name, selected: tagID == tag.id) { tagID = tag.id }
+                    }
+                }
             }
-            .scrollIndicators(.hidden)
-            .navigationTitle(log == nil ? "记一笔" : "改记录")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        onSave(content.trimmingCharacters(in: .whitespaces), minutes, tagID, occurredAt,
-                               note.trimmingCharacters(in: .whitespacesAndNewlines))
+        } actions: {
+            if let onDelete, log != nil {
+                HStack {
+                    Button("删除", role: .destructive) {
+                        onDelete()
                         dismiss()
                     }
-                    .disabled(!isValid)
-                }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    if let onDelete {
-                        Button("删除", role: .destructive) {
-                            onDelete()
-                            dismiss()
-                        }
-                    }
+                    .foregroundStyle(Color.red)
                     Spacer()
                 }
+                .font(.system(size: 15, weight: .medium))
+                .buttonStyle(.plain)
             }
-            .presentationBackground(.thinMaterial)
-            .onAppear(perform: loadOnce)
+            HStack(spacing: 10) {
+                GlassDialogButton(title: "取消", action: dismiss)
+                GlassDialogButton(title: "保存", primary: true) {
+                    onSave(content.trimmingCharacters(in: .whitespaces), minutes, tagID, occurredAt,
+                       note.trimmingCharacters(in: .whitespacesAndNewlines))
+                    dismiss()
+                }
+                .disabled(!isValid)
+                .opacity(isValid ? 1 : 0.45)
+            }
         }
+        .onAppear(perform: loadOnce)
     }
 
     private func openCustom() {

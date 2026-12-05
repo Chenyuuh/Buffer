@@ -11,7 +11,7 @@ struct FuzzyDetailSheet: View {
     var onPostpone: (Int) -> Void
     var onDelete: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeGlassDialog) private var dismiss
     @Environment(\.modelContext) private var context
     @Query(sort: \ActivityLog.occurredAt, order: .reverse) private var logs: [ActivityLog]
 
@@ -19,18 +19,13 @@ struct FuzzyDetailSheet: View {
     @State private var persistTask: Task<Void, Never>?
 
     private var urgency: Urgency { fuzzy.effectiveUrgency(today: Date()) }
-    /// 与卡片同一份「水位 → 档位」映射：手动拖高后这行小字也要跟着换。
-    private var toneStage: UrgencyStage {
-        WaterStage.stage(progress: WaterLevel.of(fuzzy), daysLeft: urgency.daysLeft)
-    }
     private var relatedLogs: [ActivityLog] {
         logs.filter { $0.fuzzyEventID == fuzzy.id }
     }
 
     var body: some View {
-        ScrollView {
+        GlassDialogForm(title: fuzzy.title) {
             VStack(alignment: .leading, spacing: 16) {
-                header
                 WaterCard(fuzzy: fuzzy,
                           tagColor: Brand.tagColor(argb: tag?.color ?? 0),
                           onProgressChange: { handleProgress($0) })
@@ -52,13 +47,10 @@ struct FuzzyDetailSheet: View {
                 }
                 windowCard
                 history
-                actions
             }
-            .padding(20)
+        } actions: {
+            actions
         }
-        .scrollIndicators(.hidden)
-        .presentationDetents([.fraction(0.86), .large])
-        .presentationBackground(.thinMaterial)
         .onDisappear {
             persistTask?.cancel()
             try? context.save()
@@ -73,23 +65,6 @@ struct FuzzyDetailSheet: View {
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
             try? context.save()
-        }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(fuzzy.title)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Brand.ink)
-                Spacer()
-                Button("编辑", action: onEdit)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Brand.green)
-            }
-            Text("\(WaterStage.hint(toneStage)) · \(Clock.windowText(earliest: fuzzy.earliestEpochDay, latest: fuzzy.latestEpochDay))")
-                .font(.system(size: 12))
-                .foregroundStyle(Brand.ink.opacity(0.5))
         }
     }
 
@@ -164,14 +139,9 @@ struct FuzzyDetailSheet: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
-            Button(action: onComplete) {
-                Text("做完了")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Capsule().fill(Brand.green))
+            if fuzzy.isActive {
+                GlassDialogButton(title: "做完了", primary: true, action: onComplete)
             }
-            .buttonStyle(.plain)
 
             HStack(spacing: 10) {
                 Button {

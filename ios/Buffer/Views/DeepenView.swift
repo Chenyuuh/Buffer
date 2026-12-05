@@ -4,6 +4,7 @@ import SwiftUI
 struct DeepenView: View {
     @EnvironmentObject private var settings: AppSettings
     @Binding var habitsMode: Bool
+    var onEditHabit: (Habit?) -> Void
 
     @Namespace private var thumbSpace
 
@@ -22,7 +23,7 @@ struct DeepenView: View {
             .padding(.bottom, 8)
 
             if habitsMode {
-                HabitsView()
+                HabitsView(onEdit: onEditHabit)
                     .transition(.opacity)
             } else {
                 PomodoroView()
@@ -41,8 +42,7 @@ struct DeepenView: View {
         }
         .padding(3)
         .frame(width: 132, height: 36)
-        .background(Capsule().fill(Color.white.opacity(0.20)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.30), lineWidth: 0.8))
+        .glassPanel(in: Capsule(), tier: .thin)
     }
 
     private func segment(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {

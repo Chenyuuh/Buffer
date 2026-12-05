@@ -8,9 +8,7 @@ struct HabitsView: View {
     @Query private var checkIns: [HabitCheckIn]
 
     @State private var mode: HabitMode = .list
-    @State private var editingHabit: Habit?
-    @State private var showEditor = false
-    @State private var creating = false
+    var onEdit: (Habit?) -> Void
     @State private var monthAnchor = Clock.today()
     @State private var selectedDay = Clock.epochDayToday()
 
@@ -23,27 +21,6 @@ struct HabitsView: View {
             content
         }
         .padding(.horizontal, 14)
-        .sheet(isPresented: $creating) {
-            HabitEditorView(habit: nil) { name, emoji, color, goal in
-                let habit = Habit(name: name, emoji: emoji, color: color, dailyGoal: goal)
-                context.insert(habit)
-                try? context.save()
-            }
-        }
-        .sheet(isPresented: $showEditor) {
-            if let habit = editingHabit {
-                HabitEditorView(habit: habit) { name, emoji, color, goal in
-                    habit.name = name
-                    habit.emoji = emoji
-                    habit.color = color
-                    habit.dailyGoal = goal
-                    try? context.save()
-                } onDelete: {
-                    delete(habit)
-                    editingHabit = nil
-                }
-            }
-        }
     }
 
     // MARK: - 头部
@@ -59,7 +36,7 @@ struct HabitsView: View {
                 Spacer(minLength: 0)
                 Button {
                     Haptics.soft()
-                    creating = true
+                    onEdit(nil)
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
@@ -94,7 +71,7 @@ struct HabitsView: View {
             Text("还没有习惯")
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Brand.ink.opacity(0.72))
-            Button(action: { creating = true }) {
+            Button(action: { onEdit(nil) }) {
                 Text("添加第一个习惯")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.white)
@@ -133,8 +110,7 @@ struct HabitsView: View {
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        editingHabit = habit
-                        showEditor = true
+                        onEdit(habit)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -439,7 +415,7 @@ struct HabitEditorView: View {
     var onSave: (_ name: String, _ emoji: String, _ color: Int64, _ goal: Int) -> Void
     var onDelete: (() -> Void)?
 
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeGlassDialog) private var dismiss
     @State private var name = ""
     @State private var emoji = "🌱"
     @State private var color: Int64 = 0xFF4FAE7E
@@ -451,102 +427,98 @@ struct HabitEditorView: View {
     private let palette: [Int64] = [0xFF4A6FA5, 0xFF4FAE7E, 0xFFE08A47, 0xFF8E6BA8, 0xFFC4A24C]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    BufferTextField(placeholder: "习惯名称", text: $name)
+        GlassDialogForm(title: habit == nil ? "新建习惯" : "编辑习惯") {
+            VStack(alignment: .leading, spacing: 16) {
+                BufferTextField(placeholder: "习惯名称", text: $name, prominent: true)
 
-                    Text("图标")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        ForEach(emojis, id: \.self) { item in
-                            Button {
-                                emoji = item
-                            } label: {
-                                Text(item)
-                                    .font(.system(size: 22))
-                                    .frame(width: 44, height: 44)
-                                    .background(Circle().fill(emoji == item ? Brand.green.opacity(0.14) : Color.white.opacity(0.18)))
-                                    .overlay(Circle().strokeBorder(emoji == item ? Brand.green.opacity(0.35) : Color.clear, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
+                Text("图标")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Brand.ink.opacity(0.6))
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(emojis, id: \.self) { item in
+                        Button {
+                            emoji = item
+                        } label: {
+                            Text(item)
+                                .font(.system(size: 22))
+                                .frame(width: 44, height: 44)
+                                .background(Circle().fill(emoji == item ? Brand.green.opacity(0.14) : Color.white.opacity(0.18)))
+                                .overlay(Circle().strokeBorder(emoji == item ? Brand.green.opacity(0.35) : Color.clear, lineWidth: 1))
                         }
-                    }
-
-                    Text("每天目标")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        ForEach(1..<6, id: \.self) { value in
-                            PillButton(title: "\(value) 次", selected: !useCustom && goal == value) {
-                                useCustom = false
-                                goal = value
-                            }
-                        }
-                        PillButton(title: "自定义", selected: useCustom) {
-                            useCustom = true
-                        }
-                    }
-                    if useCustom {
-                        BufferTextField(placeholder: "每天几次（1–99）", text: $customGoal)
-                            .keyboardType(.numberPad)
-                            .onChange(of: customGoal) { _, value in
-                                let digits = String(value.filter { $0.isNumber }.prefix(2))
-                                if digits != value { customGoal = digits; return }
-                                if let number = Int(digits) { goal = min(max(number, 1), 99) }
-                            }
-                    }
-
-                    Text("颜色")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
-                    HStack(spacing: 12) {
-                        ForEach(palette, id: \.self) { item in
-                            Button { color = item } label: {
-                                Circle()
-                                    .fill(Color(hex: UInt32(truncatingIfNeeded: item)))
-                                    .frame(width: 30, height: 30)
-                                    .overlay(Circle().strokeBorder(color == item ? Brand.ink : Color.clear, lineWidth: 2))
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .padding(20)
+
+                Text("每天目标")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Brand.ink.opacity(0.6))
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(1..<6, id: \.self) { value in
+                        PillButton(title: "\(value) 次", selected: !useCustom && goal == value) {
+                            useCustom = false
+                            goal = value
+                        }
+                    }
+                    PillButton(title: "自定义", selected: useCustom) {
+                        useCustom = true
+                    }
+                }
+                if useCustom {
+                    BufferTextField(placeholder: "每天几次（1–99）", text: $customGoal)
+                        .keyboardType(.numberPad)
+                        .onChange(of: customGoal) { _, value in
+                            let digits = String(value.filter { $0.isNumber }.prefix(2))
+                            if digits != value { customGoal = digits; return }
+                            if let number = Int(digits) { goal = min(max(number, 1), 99) }
+                        }
+                }
+
+                Text("颜色")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Brand.ink.opacity(0.6))
+                HStack(spacing: 12) {
+                    ForEach(palette, id: \.self) { item in
+                        Button { color = item } label: {
+                            Circle()
+                                .fill(Color(hex: UInt32(truncatingIfNeeded: item)))
+                                .frame(width: 30, height: 30)
+                                .overlay(Circle().strokeBorder(color == item ? Brand.ink : Color.clear, lineWidth: 2))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            .scrollIndicators(.hidden)
-            .navigationTitle(habit == nil ? "新建习惯" : "编辑习惯")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        onSave(name.trimmingCharacters(in: .whitespaces), emoji, color, max(goal, 1))
+        } actions: {
+            if let onDelete, habit != nil {
+                HStack {
+                    Button("删除", role: .destructive) {
+                        onDelete()
                         dismiss()
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    if let onDelete {
-                        Button("删除", role: .destructive) {
-                            onDelete()
-                            dismiss()
-                        }
-                    }
+                    .foregroundStyle(Color.red)
                     Spacer()
                 }
+                .font(.system(size: 15, weight: .medium))
+                .buttonStyle(.plain)
             }
-            .presentationBackground(.thinMaterial)
-            .onAppear {
-                guard let habit else { return }
-                name = habit.name
-                emoji = habit.emoji
-                color = habit.color
-                goal = habit.dailyGoal
+            HStack(spacing: 10) {
+                GlassDialogButton(title: "取消", action: dismiss)
+                GlassDialogButton(title: habit == nil ? "添加" : "保存", primary: true) {
+                    onSave(name.trimmingCharacters(in: .whitespaces), emoji, color, max(goal, 1))
+                    dismiss()
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .opacity((!name.trimmingCharacters(in: .whitespaces).isEmpty) ? 1 : 0.45)
             }
+        }
+        .onAppear {
+            guard let habit else { return }
+            name = habit.name
+            emoji = habit.emoji
+            color = habit.color
+            goal = habit.dailyGoal
+            useCustom = goal > 5
+            customGoal = useCustom ? String(goal) : ""
         }
     }
 }

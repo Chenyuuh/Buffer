@@ -282,6 +282,7 @@ struct BufferTextField: View {
     var placeholder: String
     @Binding var text: String
     var multiLine: Bool = false
+    var prominent = false
 
     var body: some View {
         Group {
@@ -292,7 +293,7 @@ struct BufferTextField: View {
                 TextField(placeholder, text: $text)
             }
         }
-        .font(.system(size: 15))
+        .font(.system(size: prominent ? 20 : 15))
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background {

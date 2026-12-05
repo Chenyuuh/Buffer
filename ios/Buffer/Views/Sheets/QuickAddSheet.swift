@@ -6,62 +6,45 @@ struct QuickAddSheet: View {
     var today: Date = Clock.today()
     var onCreate: ([QuickDraft]) -> Void
 
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeGlassDialog) private var dismiss
     @State private var text = ""
-    @FocusState private var focused: Bool
 
     private var drafts: [QuickDraft] { QuickAddParser.parse(text, today: today) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    TextField("明天早上 9 点开会，下午 3 点取快递", text: $text, axis: .vertical)
-                        .font(.system(size: 18, weight: .regular))
-                        .lineLimit(2...5)
-                        .focused($focused)
-                        .padding(16)
-                        .background {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .fill(Color.white.opacity(0.24))
-                        }
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.34), lineWidth: 0.8)
-                        }
+        GlassDialogForm(title: "说一句") {
+            VStack(alignment: .leading, spacing: 16) {
+                TextField("说一句，拆成几件事", text: $text, axis: .vertical)
+                    .font(.system(size: 18, weight: .regular))
+                    .lineLimit(2...5)
+                    .padding(16)
+                    .background {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(Color.white.opacity(0.24))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.34), lineWidth: 0.8)
+                    }
 
-                    if drafts.isEmpty {
-                        EmptyHint(text: "有钟点的进精确日程，只有日期的进缓冲池")
-                            .padding(.top, 4)
-                    } else {
-                        SectionHeader(title: "会拆成 \(drafts.count) 件")
-                        VStack(spacing: 8) {
-                            ForEach(drafts) { draft in
-                                draftRow(draft)
-                            }
+                if !drafts.isEmpty {
+                    SectionHeader(title: "会拆成 \(drafts.count) 件")
+                    VStack(spacing: 8) {
+                        ForEach(drafts) { draft in
+                            draftRow(draft)
                         }
                     }
                 }
-                .padding(20)
             }
-            .scrollIndicators(.hidden)
-            .navigationTitle("说一句")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+        } actions: {
+            HStack(spacing: 10) {
+                GlassDialogButton(title: "取消", action: dismiss)
+                GlassDialogButton(title: "建立", primary: true) {
+                    onCreate(drafts)
+                    dismiss()
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("建立") {
-                        onCreate(drafts)
-                        dismiss()
-                    }
-                    .disabled(drafts.isEmpty)
-                }
-            }
-            .presentationBackground(.thinMaterial)
-            .onAppear {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { focused = true }
+                .disabled(drafts.isEmpty)
+                .opacity(drafts.isEmpty ? 0.45 : 1)
             }
         }
     }

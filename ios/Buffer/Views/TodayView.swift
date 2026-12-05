@@ -4,7 +4,6 @@ import UIKit
 
 struct TodayView: View {
     @ObservedObject var settings: AppSettings
-    /// 首页 Hero 两态。由 RootView 持有（FAB 只在展开态显示），冷启动恒为折叠。
     @Binding var expanded: Bool
 
     @Query(sort: \ExactEvent.startAt) private var exacts: [ExactEvent]
@@ -26,14 +25,10 @@ struct TodayView: View {
     var onTapFuzzy: (FuzzyEvent) -> Void = { _ in }
     var onCompleteFuzzy: (FuzzyEvent) -> Void = { _ in }
     var onOpenQuickAdd: () -> Void = {}
+    var onOpenAdd: () -> Void = {}
 
     private var today: Date { Clock.today() }
-    private var dayStart: Date { Clock.startOfDay(today) }
-    private var dayEnd: Date { dayStart.addingTimeInterval(86400) }
-
-    private var todayExacts: [ExactEvent] {
-        exacts.filter { $0.startAt < dayEnd && $0.endAt > dayStart }
-    }
+    private var todayExacts: [ExactEvent] { exacts.filter { $0.overlaps(today) } }
     private var doneExacts: [ExactEvent] { todayExacts.filter(\.done) }
     private var openExacts: [ExactEvent] { todayExacts.filter { !$0.done } }
     private var pool: [FuzzyEvent] { fuzzies.filter(\.isActive) }
@@ -44,10 +39,8 @@ struct TodayView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let diameter = min(geo.size.width * 0.34, 148)
-            // 折叠态把「问候→字标→日期→计数→胶囊」整块压到屏内垂直居中偏上：
-            // 上方留 (可用高 - 整块高) / 3，其余都给下方。
-            let heroTop = expanded ? 0 : max((geo.size.height - (352 + diameter)) / 3, 16)
+            let diameter = min(geo.size.width * 0.34, 148, max(68, geo.size.height * 0.24))
+            let heroTop = expanded ? 0 : max((geo.size.height - 400) / 5, 0)
             // 浮栏底边（含模糊条）贴住键盘上沿，胶囊自己再留 10pt。
             let floatingBottom = max(geo.frame(in: .global).maxY - keyboardTop, 0)
 
@@ -106,10 +99,10 @@ struct TodayView: View {
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(Brand.ink.opacity(0.72))
                         .frame(width: 44, height: 44)
-                        .background(Circle().fill(Color.white.opacity(0.30)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.42), lineWidth: 0.8))
+                        .glassPanel(in: Circle(), interactive: true)
                 }
                 .buttonStyle(PressableStyle(scale: 0.94))
+                .accessibilityLabel("日历")
             }
 
             Text("Buffer")
@@ -117,10 +110,6 @@ struct TodayView: View {
                 .kerning(expanded ? 0 : -1)
                 .foregroundStyle(Brand.ink)
                 .padding(.top, expanded ? -6 : -8)
-
-            Text("留点从容")
-                .font(.system(size: 15))
-                .foregroundStyle(expanded ? Brand.ink.opacity(0.5) : Brand.inkSoft)
 
             HStack(spacing: 6) {
                 Text(Clock.monthDayWithWeekday(today))
@@ -135,43 +124,47 @@ struct TodayView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: 折叠态：两个计数 + 小胶囊（整块可点）
+    // MARK: 折叠态
 
     private func collapsedLayout(diameter: CGFloat) -> some View {
         VStack(spacing: 0) {
-            // 整行用手势展开；两个角标各自是独立 Button，
-            // 点加号只开新建弹层，不会顺带展开今天。
-            HStack(alignment: .top, spacing: 16) {
-                counterCell(value: openExacts.count,
-                            accent: Brand.blue,
-                            label: "必须准点",
-                            diameter: diameter,
-                            addLabel: "新建精确日程",
-                            onAdd: onAddExact)
-                counterCell(value: pool.count,
-                            accent: Brand.green,
-                            label: "缓冲在池",
-                            diameter: diameter,
-                            addLabel: "新建缓冲事项",
-                            onAdd: onAddFuzzy)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(perform: toggleExpanded)
-
-            pillShape(icon: "chevron.down")
-                .padding(.top, 22)
+            Spacer(minLength: 10)
+            Button(action: toggleExpanded) {
+                VStack(spacing: 14) {
+                    HStack(alignment: .top, spacing: 16) {
+                        counterCell(value: openExacts.count, accent: Brand.blue, label: "必须准点", diameter: diameter)
+                        counterCell(value: pool.count, accent: Brand.green, label: "缓冲在池", diameter: diameter)
+                    }
+                    pillShape(icon: "chevron.down")
+                }
+                .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture(perform: toggleExpanded)
-
-            quickAddPill
-                .padding(.top, 18)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("展开今天")
+            Spacer(minLength: 14)
+            GlassFusion(spacing: 8) {
+                HStack(spacing: 10) {
+                    quickAddPill
+                    Button {
+                        Haptics.soft()
+                        onOpenAdd()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 23, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 56, height: 56)
+                            .glassPanel(in: Circle(), tint: Brand.green, tier: .solid, interactive: true)
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.94))
+                    .accessibilityLabel("记一笔")
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 14)
         }
-        .padding(.top, 28)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("展开今天")
     }
 
-    /// 折叠态底部的「说一句，拆成几件事」入口（和安卓一样：点开是统一弹窗）。
     private var quickAddPill: some View {
         Button {
             Haptics.soft()
@@ -180,7 +173,8 @@ struct TodayView: View {
             HStack(spacing: 8) {
                 Text("说一句，拆成几件事")
                     .font(.system(size: 15))
-                    .foregroundStyle(Brand.ink.opacity(0.42))
+                    .foregroundStyle(Brand.inkSoft)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "plus")
                     .font(.system(size: 14, weight: .semibold))
@@ -188,13 +182,12 @@ struct TodayView: View {
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Brand.green.opacity(0.18)))
             }
-            .padding(.leading, 18)
-            .padding(.trailing, 6)
-            .frame(height: 52)
-            .frame(maxWidth: 340)
-            .glassPanel(in: Capsule(), tint: .white, tintAlpha: 0.30, tier: .thin)
+            .padding(.leading, 16)
+            .padding(.trailing, 7)
+            .frame(height: 48)
+            .glassPanel(in: Capsule(), tier: .thin, interactive: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle(scale: 0.96))
     }
 
     // MARK: 展开态：两栏 + 随手记
@@ -211,20 +204,18 @@ struct TodayView: View {
             .padding(.horizontal, 16)
 
             todosCard
-                .padding(.bottom, Metric.fabClearance)
+                .padding(.bottom, 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// 一个计数：描边圆 + 56pt 数字，右上角一个新建加号；圆下 8pt 一条 28×3 短横，短横下 8pt 标签。
-    private func counterCell(value: Int, accent: Color, label: String, diameter: CGFloat,
-                             addLabel: String, onAdd: @escaping () -> Void) -> some View {
+    private func counterCell(value: Int, accent: Color, label: String, diameter: CGFloat) -> some View {
         VStack(spacing: 0) {
             ZStack {
                 Circle()
-                    .stroke(Color.black.opacity(0.06), lineWidth: 1)
+                    .strokeBorder(Brand.ink.opacity(0.12), lineWidth: 1)
                 Text("\(value)")
-                    .font(.system(size: 56, weight: .bold))
+                    .font(.system(size: min(diameter * 0.45, 64), weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Brand.ink)
                     .lineLimit(1)
@@ -233,23 +224,6 @@ struct TodayView: View {
                     .animation(Motion.base, value: value)
             }
             .frame(width: diameter, height: diameter)
-            .overlay(alignment: .topTrailing) {
-                Button {
-                    Haptics.tick()
-                    withAnimation(Motion.base) { onAdd() }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Brand.inkSoft)
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(Color.black.opacity(0.05)))
-                        .padding(6)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(addLabel)
-            }
-
             Capsule()
                 .fill(accent)
                 .frame(width: 28, height: 3)
@@ -265,15 +239,12 @@ struct TodayView: View {
         .frame(width: diameter)
     }
 
-    /// 高 32、宽 76 的玻璃小胶囊，只画 chevron，不单独接收点击。
     private func pillShape(icon: String) -> some View {
         Image(systemName: icon)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(Brand.inkSoft)
-            .frame(width: 76, height: 32)
-            .background(Capsule().fill(Color.white.opacity(0.34)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.72), lineWidth: 1))
-            .contentShape(Capsule())
+            .frame(width: 44, height: 28)
+            .contentShape(Rectangle())
     }
 
     private func toggleExpanded() {
@@ -295,8 +266,8 @@ struct TodayView: View {
                           accent: Brand.blue,
                           trailing: AnyView(addGlyph(label: "新建精确日程", action: onAddExact)))
 
-            if openExacts.isEmpty {
-                emptyCard(title: "今天没安排", subtitle: "要准点做的事，加在这里", height: 104)
+            if todayExacts.isEmpty {
+                emptyCard(title: "今天没安排", height: 104)
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
@@ -376,7 +347,7 @@ struct TodayView: View {
                           trailing: AnyView(addGlyph(label: "新建缓冲事项", action: onAddFuzzy)))
 
             if pool.isEmpty {
-                emptyCard(title: "池子是空的", subtitle: "不急的事都可以先扔进来", height: 104)
+                emptyCard(title: "池子是空的", height: 104)
             } else {
                 ScrollView {
                     VStack(spacing: 10) {
@@ -403,16 +374,13 @@ struct TodayView: View {
         pool.sorted { $0.effectiveUrgency().progress > $1.effectiveUrgency().progress }
     }
 
-    private func emptyCard(title: String, subtitle: String, height: CGFloat) -> some View {
+    private func emptyCard(title: String, height: CGFloat) -> some View {
         GlassCard(corner: 20) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Brand.ink.opacity(0.85))
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Brand.ink.opacity(0.45))
-                Spacer(minLength: 0)
+
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)

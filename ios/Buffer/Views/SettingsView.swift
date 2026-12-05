@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import UserNotifications
 
 /// 备份文件包装（导出用）
 struct BackupDocument: FileDocument {
@@ -20,6 +21,8 @@ struct BackupDocument: FileDocument {
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
+    var onNotificationPermissionChange: () -> Void
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var context
 
     @Query private var tags: [Tag]
@@ -32,7 +35,7 @@ struct SettingsView: View {
     @State private var showImporter = false
     @State private var showClearConfirm = false
     @State private var message: String?
-    @State private var notifyAuthorized = true
+    @State private var notificationStatus: UNAuthorizationStatus = .authorized
     @State private var showCleanConfirm = false
 
     private var appVersion: String {
@@ -47,7 +50,7 @@ struct SettingsView: View {
                     .foregroundStyle(Brand.ink)
 
                 appearanceGroup
-                if !notifyAuthorized { notifyBanner }
+                if notificationStatus == .notDetermined || notificationStatus == .denied { notifyBanner }
                 reminderGroup
                 dataGroup
                 aboutGroup
@@ -57,9 +60,8 @@ struct SettingsView: View {
             .padding(.bottom, 96)
         }
         .scrollIndicators(.hidden)
-        .task {
-            let status = await ReminderService.shared.authorizationStatus()
-            notifyAuthorized = (status == .authorized || status == .provisional)
+        .task(id: scenePhase) {
+            if scenePhase == .active { notificationStatus = await ReminderService.shared.authorizationStatus() }
         }
         .fileExporter(
             isPresented: $showExporter,
@@ -124,7 +126,13 @@ struct SettingsView: View {
                     .foregroundStyle(Brand.ink.opacity(0.66))
                 Spacer(minLength: 0)
                 Button("去开") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                    if notificationStatus == .notDetermined {
+                        Task {
+                            _ = await ReminderService.shared.requestAuthorization()
+                            notificationStatus = await ReminderService.shared.authorizationStatus()
+                            onNotificationPermissionChange()
+                        }
+                    } else if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
                 }

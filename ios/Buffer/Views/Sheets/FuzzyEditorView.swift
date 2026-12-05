@@ -7,11 +7,11 @@ struct FuzzyEditorView: View {
 
     var onSave: (_ title: String, _ note: String, _ earliest: Int64, _ latest: Int64, _ tagID: UUID?) -> Void
     var onDelete: (() -> Void)?
-    var onComplete: (() -> Void)?
+    var onComplete: ((UUID?) -> Void)?
     var onPostpone: ((Int) -> Void)?
 
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeGlassDialog) private var dismiss
 
     @State private var title = ""
     @State private var note = ""
@@ -42,105 +42,100 @@ struct FuzzyEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    BufferTextField(placeholder: "要做什么？例如：把换季衣服收拾了", text: $title)
+        GlassDialogForm(title: fuzzy == nil ? "新建缓冲事项" : "缓冲事项") {
+            VStack(alignment: .leading, spacing: 14) {
+                BufferTextField(placeholder: "要做什么？", text: $title, prominent: true)
 
-                    Text("多久之内弄完？（说个大概）")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
+                Text("多久之内弄完？（说个大概）")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Brand.ink.opacity(0.6))
 
-                    BufferTextField(placeholder: "1 个月 / 2 周 / 半年…", text: $input)
-                        .onChange(of: input) { _, newValue in
-                            guard let span = FuzzyParser.parse(newValue) else { return }
-                            apply(span)
-                        }
-
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        ForEach(FuzzyParser.presets, id: \.self) { preset in
-                            PillButton(title: preset, selected: false) {
-                                input = preset
-                                if let span = FuzzyParser.preset(preset) { apply(span) }
-                            }
-                        }
+                BufferTextField(placeholder: "1 个月 / 2 周 / 半年…", text: $input)
+                    .onChange(of: input) { _, newValue in
+                        guard let span = FuzzyParser.parse(newValue) else { return }
+                        apply(span)
                     }
 
-                    preview
-
-                    Text(FuzzyParser.windowText(earliest: earliest, latest: latest))
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.85))
-                    Text("刚建的时候窗口还没开始，水面很低——这不代表「没动」。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Brand.ink.opacity(0.45))
-
-                    HStack(spacing: 10) {
-                        windowField(title: "最早", day: $earliest)
-                        windowField(title: "最晚", day: $latest)
-                    }
-
-                    Text("标签")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        PillButton(title: "未分类", selected: tagID == nil) { tagID = nil }
-                        ForEach(tags) { tag in
-                            PillButton(title: tag.name, selected: tagID == tag.id) { tagID = tag.id }
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    ForEach(FuzzyParser.presets, id: \.self) { preset in
+                        PillButton(title: preset, selected: false) {
+                            input = preset
+                            if let span = FuzzyParser.preset(preset) { apply(span) }
                         }
                     }
+                }
 
-                    if let onPostpone, fuzzy != nil {
-                        Text("再等等")
+                preview
+
+                Text(FuzzyParser.windowText(earliest: earliest, latest: latest))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Brand.ink.opacity(0.85))
+
+                HStack(spacing: 10) {
+                    windowField(title: "最早", day: $earliest)
+                    windowField(title: "最晚", day: $latest)
+                }
+
+                DisclosureGroup("更多选项") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("标签")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Brand.ink.opacity(0.6))
                         FlowLayout(spacing: 8, lineSpacing: 8) {
-                            ForEach([7, 14, 30], id: \.self) { days in
-                                PillButton(title: "推迟 \(days) 天") {
-                                    onPostpone(days)
-                                    dismiss()
+                            PillButton(title: "未分类", selected: tagID == nil) { tagID = nil }
+                            ForEach(tags) { tag in
+                                PillButton(title: tag.name, selected: tagID == tag.id) { tagID = tag.id }
+                            }
+                        }
+
+                        if let onPostpone, fuzzy != nil {
+                            Text("再等等")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Brand.ink.opacity(0.6))
+                            FlowLayout(spacing: 8, lineSpacing: 8) {
+                                ForEach([7, 14, 30], id: \.self) { days in
+                                    PillButton(title: "推迟 \(days) 天") {
+                                        onPostpone(days)
+                                        dismiss()
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    BufferTextField(placeholder: "备注：为什么做、做到什么程度算完", text: $note, multiLine: true)
+                        BufferTextField(placeholder: "备注：为什么做、做到什么程度算完", text: $note, multiLine: true)
+                    }
+                    .padding(.top, 10)
                 }
-                .padding(20)
+                .tint(Brand.ink)
             }
-            .scrollIndicators(.hidden)
-            .navigationTitle(fuzzy == nil ? "新建缓冲事项" : "缓冲事项")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(fuzzy == nil ? "放进缓冲池" : "保存") {
-                        onSave(title.trimmingCharacters(in: .whitespaces), note, earliest, latest, tagID)
+        } actions: {
+            if let onDelete, fuzzy != nil {
+                HStack {
+                    Button("删除", role: .destructive) {
+                        onDelete()
                         dismiss()
                     }
-                    .disabled(!isValid)
-                }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    if let onDelete {
-                        Button("删除", role: .destructive) {
-                            onDelete()
-                            dismiss()
-                        }
-                    }
+                    .foregroundStyle(Color.red)
                     Spacer()
-                    if let onComplete, fuzzy?.status == FuzzyStatus.active {
-                        Button("完成了") {
-                            onComplete()
-                            dismiss()
-                        }
+                    if let onComplete, fuzzy?.isActive == true {
+                        Button("完成了") { onComplete(tagID) }
+                            .foregroundStyle(Brand.ink)
                     }
                 }
+                .font(.system(size: 15, weight: .medium))
+                .buttonStyle(.plain)
             }
-            .presentationBackground(.thinMaterial)
-            .onAppear(perform: loadOnce)
+            HStack(spacing: 10) {
+                GlassDialogButton(title: "取消", action: dismiss)
+                GlassDialogButton(title: fuzzy == nil ? "放进缓冲池" : "保存", primary: true) {
+                    onSave(title.trimmingCharacters(in: .whitespaces), note, earliest, latest, tagID)
+                    dismiss()
+                }
+                .disabled(!isValid)
+                .opacity(isValid ? 1 : 0.45)
+            }
         }
+        .onAppear(perform: loadOnce)
     }
 
     // MARK: 预览卡

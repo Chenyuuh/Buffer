@@ -117,11 +117,13 @@ jobs:
           files: ios/out/${{ env.IPA_NAME }}
           name: "Buffer iOS ${{ github.ref_name }}"
           prerelease: false
+          make_latest: false
           body: |
-            未签名 IPA（免费 Apple ID 可用 Sideloadly 安装，7 天到期重签会覆盖安装、不丢数据）。
+            以Buffer Android v5.1.7为基准，调整首页、时辰壁纸、底栏和居中编辑弹窗。
+            月历标出精确日程和缓冲窗口，选日期后可查看安排；完成精确日程时写入关联记录。
+            iOS 26及后续版本使用系统Liquid Glass，iOS 17–18使用系统材质。
 
-            本版与安卓 5.1.7 对齐：一句话拆成几件事、Deepen（专注 + 习惯）、统计周历、活动记录备注、设置「关于 Buffer」与整理记录。
-            生活小票因 iOS 无法读取系统屏幕使用时间，暂不提供；液态玻璃使用系统 iOS 26 原生玻璃。
+            资产为未签名IPA，需自行签名安装。此包不包含Android生活小票或系统使用统计。
 
       - name: Upload build log on failure
         if: failure()

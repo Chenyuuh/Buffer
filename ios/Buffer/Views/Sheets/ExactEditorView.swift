@@ -8,10 +8,10 @@ struct ExactEditorView: View {
     var onSave: (_ title: String, _ note: String, _ start: Date, _ end: Date,
                  _ tagID: UUID?, _ reminder: Int, _ repeatRule: String) -> Void
     var onDelete: (() -> Void)?
-    var onComplete: (() -> Void)?
+    var onComplete: ((UUID?) -> Void)?
 
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeGlassDialog) private var dismiss
 
     @State private var title = ""
     @State private var note = ""
@@ -35,89 +35,87 @@ struct ExactEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    BufferTextField(placeholder: "要做什么？例如：周三 3 点和产品对一下", text: $title)
+        GlassDialogForm(title: event == nil ? "新建精确日程" : "精确日程") {
+            VStack(alignment: .leading, spacing: 14) {
+                BufferTextField(placeholder: "要做什么？", text: $title, prominent: true)
 
-                    HStack(spacing: 10) {
-                        compactField(title: "开始", date: $start, icon: "calendar")
-                        compactField(title: "结束", date: $end, icon: "calendar")
-                    }
-
-                    Text("共 \(Clock.durationText(max(Int(end.timeIntervalSince(start) / 60), 0)))")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Brand.ink.opacity(0.5))
-
-                    Text("提前提醒")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        ForEach(reminderOptions, id: \.0) { option in
-                            PillButton(title: option.1, selected: reminder == option.0) {
-                                reminder = option.0
-                            }
-                        }
-                    }
-
-                    Text("重复")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        ForEach(repeatOptions, id: \.0) { option in
-                            PillButton(title: option.1, selected: repeatRule == option.0) {
-                                repeatRule = option.0
-                            }
-                        }
-                    }
-
-                    Text("标签")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Brand.ink.opacity(0.6))
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        PillButton(title: "未分类", selected: tagID == nil) { tagID = nil }
-                        ForEach(tags) { tag in
-                            PillButton(title: tag.name, selected: tagID == tag.id) { tagID = tag.id }
-                        }
-                    }
-
-                    BufferTextField(placeholder: "备注", text: $note, multiLine: true)
+                HStack(spacing: 10) {
+                    compactField(title: "开始", date: $start, icon: "calendar")
+                    compactField(title: "结束", date: $end, icon: "calendar")
                 }
-                .padding(20)
+
+                Text("共 \(Clock.durationText(max(Int(end.timeIntervalSince(start) / 60), 0)))")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Brand.ink.opacity(0.5))
+
+                DisclosureGroup("更多选项") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("提前提醒")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Brand.ink.opacity(0.6))
+                        FlowLayout(spacing: 8, lineSpacing: 8) {
+                            ForEach(reminderOptions, id: \.0) { option in
+                                PillButton(title: option.1, selected: reminder == option.0) {
+                                    reminder = option.0
+                                }
+                            }
+                        }
+
+                        Text("重复")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Brand.ink.opacity(0.6))
+                        FlowLayout(spacing: 8, lineSpacing: 8) {
+                            ForEach(repeatOptions, id: \.0) { option in
+                                PillButton(title: option.1, selected: repeatRule == option.0) {
+                                    repeatRule = option.0
+                                }
+                            }
+                        }
+
+                        Text("标签")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Brand.ink.opacity(0.6))
+                        FlowLayout(spacing: 8, lineSpacing: 8) {
+                            PillButton(title: "未分类", selected: tagID == nil) { tagID = nil }
+                            ForEach(tags) { tag in
+                                PillButton(title: tag.name, selected: tagID == tag.id) { tagID = tag.id }
+                            }
+                        }
+
+                        BufferTextField(placeholder: "备注", text: $note, multiLine: true)
+                    }
+                    .padding(.top, 10)
+                }
+                .tint(Brand.ink)
             }
-            .scrollIndicators(.hidden)
-            .navigationTitle(event == nil ? "新建精确日程" : "精确日程")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        onSave(title.trimmingCharacters(in: .whitespaces), note, start, end, tagID, reminder, repeatRule)
+        } actions: {
+            if let onDelete, event != nil {
+                HStack {
+                    Button("删除", role: .destructive) {
+                        onDelete()
                         dismiss()
                     }
-                    .disabled(!isValid)
-                }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    if let onDelete {
-                        Button("删除", role: .destructive) {
-                            onDelete()
-                            dismiss()
-                        }
-                    }
+                    .foregroundStyle(Color.red)
                     Spacer()
-                    if let onComplete {
-                        Button("标记完成") {
-                            onComplete()
-                            dismiss()
-                        }
+                    if let onComplete, event?.done == false {
+                        Button("标记完成") { onComplete(tagID) }
+                            .foregroundStyle(Brand.ink)
                     }
                 }
+                .font(.system(size: 15, weight: .medium))
+                .buttonStyle(.plain)
             }
-            .presentationBackground(.thinMaterial)
-            .onAppear(perform: loadOnce)
+            HStack(spacing: 10) {
+                GlassDialogButton(title: "取消", action: dismiss)
+                GlassDialogButton(title: event == nil ? "添加" : "保存", primary: true) {
+                    onSave(title.trimmingCharacters(in: .whitespaces), note, start, end, tagID, reminder, repeatRule)
+                    dismiss()
+                }
+                .disabled(!isValid)
+                .opacity(isValid ? 1 : 0.45)
+            }
         }
+        .onAppear(perform: loadOnce)
     }
 
     private func compactField(title: String, date: Binding<Date>, icon: String) -> some View {

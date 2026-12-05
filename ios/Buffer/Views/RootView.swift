@@ -26,19 +26,13 @@ enum AppTab: Int, CaseIterable {
     }
 }
 
-private struct ExactDraft: Identifiable {
-    let id = UUID()
-    var event: ExactEvent?
-    var day: Date?
+private enum DialogRoute {
+    case add, quickAdd, calendar, day(Date)
+    case exact(ExactEvent?, Date?), fuzzy(FuzzyEvent?), fuzzyDetail(FuzzyEvent)
+    case log(LogDraft), habit(Habit?)
 }
 
-private struct FuzzyDraft: Identifiable {
-    let id = UUID()
-    var event: FuzzyEvent?
-}
-
-private struct LogDraft: Identifiable {
-    let id = UUID()
+private struct LogDraft {
     var log: ActivityLog?
     var content: String
     var minutes: Int
@@ -50,47 +44,41 @@ struct RootView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.modelContext) private var context
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
-    @Query(sort: \TodoItem.createdAt) private var todos: [TodoItem]
+    @Query private var exacts: [ExactEvent]
+    @Query private var fuzzies: [FuzzyEvent]
+    @Environment(\.scenePhase) private var scenePhase
+    @Query private var checkIns: [HabitCheckIn]
 
     @State private var tab: AppTab = .today
-    /// 首页 Hero 两态：冷启动恒为折叠，FAB 只在展开态出现。
     @State private var homeExpanded = false
-    @State private var showAddChooser = false
-    @State private var showCalendar = false
-    @State private var showQuickAdd = false
     @State private var deepenHabits = false
-    @State private var showFocus = false
-    @State private var exactDraft: ExactDraft?
-    @State private var fuzzyDraft: FuzzyDraft?
-    @State private var logDraft: LogDraft?
-    @State private var detail: FuzzyEvent?
+    @State private var dialog: DialogRoute?
     @State private var didSeed = false
-    /// 键盘弹起时底栏整体滑走（和安卓一致），页面不再被底栏顶着走。
     @State private var keyboardVisible = false
-
-    /// 必须挂在 RootView 上（存储属性），放在内容层里会随 tab 重建 → 胶囊每次从 0 尺寸飞入
+    @State private var notificationRefresh = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var tabNamespace
 
-    private var hasOverlay: Bool {
-        showAddChooser || showCalendar || showFocus || exactDraft != nil
-            || fuzzyDraft != nil || logDraft != nil || detail != nil
-    }
-
-    /// FAB 直径；底栏 overlay 用它算浮起高度。
-    private static let fabSize: CGFloat = 54
-
-    /// 首页折叠态不显示 FAB：Hero 态只留计数，展开后才出现添加入口。
-    private var showsFloatingButton: Bool {
-        tab == .records || (tab == .today && homeExpanded)
-    }
-
-    /// 首页展开态正在输入随手记时，底栏滑到屏幕外但保留占位，
-    /// 内容区高度不跟着变，键盘收起时卡片不会跳。
     private var hidesTabBar: Bool {
-        keyboardVisible && tab == .today && homeExpanded
+        dialog != nil || (keyboardVisible && tab == .today && homeExpanded)
+    }
+
+    private struct ReminderPlan: Equatable {
+        var refresh: Int
+        var entries: [ReminderService.Entry]
+    }
+
+    private var reminderPlan: ReminderPlan? {
+        guard scenePhase == .active else { return nil }
+        let entries = ReminderService.entries(exacts: exacts, fuzzies: fuzzies,
+                                               includeExact: settings.remindersEnabled,
+                                               includeFuzzy: settings.fuzzyNotifyEnabled,
+                                               includeDigest: settings.dailyDigestEnabled)
+        return ReminderPlan(refresh: notificationRefresh, entries: entries)
     }
 
     var body: some View {
+        let plan = reminderPlan
         ZStack {
             PaintBackdrop()
                 .environment(\.isBufferDark, settings.isDark)
@@ -107,71 +95,111 @@ struct RootView: View {
                     .opacity(hidesTabBar ? 0 : 1)
                     .allowsHitTesting(!hidesTabBar)
             }
-            .opacity(hasOverlay ? 0.85 : 1)
+            .allowsHitTesting(dialog == nil)
+            .accessibilityHidden(dialog != nil)
+            .overlay(alignment: .bottomTrailing) {
+                if tab == .records && dialog == nil {
+                    GlassFusion(spacing: 8) { recordButton }
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 78)
+                        .transition(.scale(scale: 0.74, anchor: .bottomTrailing).combined(with: .opacity))
+                }
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+
+            if let dialog {
+                GlassDialog(onClose: { present(nil) }) {
+                    dialogContent(dialog)
+                }
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.87).combined(with: .opacity))
+                .zIndex(1)
+            }
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.82), value: homeExpanded)
         .task { seedIfNeeded() }
+        .task(id: plan) {
+            if let plan { await ReminderService.shared.schedule(plan.entries) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) { keyboardVisible = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) { keyboardVisible = false }
         }
-        .sheet(isPresented: $showAddChooser) { addChooser }
-        .sheet(isPresented: $showQuickAdd) {
-            QuickAddSheet { drafts in
-                create(drafts: drafts)
-            }
-        }
-        .sheet(isPresented: $showCalendar) {
-            CalendarSheet { day in
-                exactDraft = ExactDraft(event: nil, day: day)
-            }
-        }
-        .sheet(isPresented: $showFocus) {
-            PomodoroView()
-                .environmentObject(settings)
-        }
-        .sheet(item: $exactDraft) { draft in
-            ExactEditorView(event: draft.event, initialDay: draft.day) { title, note, start, end, tagID, reminder, repeatRule in
-                saveExact(event: draft.event, title: title, note: note, start: start, end: end,
+    }
+
+    private func present(_ next: DialogRoute?) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.16) : Motion.base) { dialog = next }
+    }
+
+    @ViewBuilder
+    private func dialogContent(_ route: DialogRoute) -> some View {
+        switch route {
+        case .add:
+            addChooser
+        case .quickAdd:
+            QuickAddSheet(onCreate: create)
+        case .calendar:
+            CalendarSheet { present(.day($0)) }
+        case .day(let day):
+            DayScheduleView(day: day, onEdit: { present(.exact($0, nil)) },
+                            onAdd: { present(.exact(nil, day)) })
+        case .exact(let event, let day):
+            ExactEditorView(event: event, initialDay: day) { title, note, start, end, tagID, reminder, repeatRule in
+                saveExact(event: event, title: title, note: note, start: start, end: end,
                           tagID: tagID, reminder: reminder, repeatRule: repeatRule)
             } onDelete: {
-                if let event = draft.event { context.delete(event); Haptics.rigid() }
-            } onComplete: {
-                if let event = draft.event { event.done = true }
+                if let event { context.delete(event); Haptics.rigid() }
+            } onComplete: { tagID in
+                if let event { complete(exact: event, tagID: tagID) }
+                present(nil)
             }
-        }
-        .sheet(item: $fuzzyDraft) { draft in
-            FuzzyEditorView(fuzzy: draft.event) { title, note, earliest, latest, tagID in
-                saveFuzzy(event: draft.event, title: title, note: note,
-                          earliest: earliest, latest: latest, tagID: tagID)
+        case .fuzzy(let event):
+            FuzzyEditorView(fuzzy: event) { title, note, earliest, latest, tagID in
+                saveFuzzy(event: event, title: title, note: note, earliest: earliest, latest: latest, tagID: tagID)
             } onDelete: {
-                if let event = draft.event { context.delete(event); Haptics.rigid() }
-            } onComplete: {
-                if let event = draft.event { complete(fuzzy: event) }
+                if let event { context.delete(event); Haptics.rigid() }
+            } onComplete: { tagID in
+                if let event {
+                    event.tagID = tagID
+                    complete(fuzzy: event)
+                }
             } onPostpone: { days in
-                if let event = draft.event { postpone(fuzzy: event, days: days) }
+                if let event { postpone(fuzzy: event, days: days) }
             }
-        }
-        .sheet(item: $logDraft) { draft in
-            LogEditorView(log: draft.log,
-                          initialContent: draft.content,
-                          initialMinutes: draft.minutes,
-                          initialTagID: draft.tagID,
-                          initialNote: draft.note) { content, minutes, tagID, occurredAt, note in
+        case .fuzzyDetail(let fuzzy):
+            FuzzyDetailSheet(fuzzy: fuzzy, tag: tags.first { $0.id == fuzzy.tagID },
+                             onEdit: { present(.fuzzy(fuzzy)) },
+                             onComplete: { complete(fuzzy: fuzzy) },
+                             onPostpone: { postpone(fuzzy: fuzzy, days: $0) },
+                             onDelete: { context.delete(fuzzy); Haptics.rigid() })
+        case .log(let draft):
+            LogEditorView(log: draft.log, initialContent: draft.content, initialMinutes: draft.minutes,
+                          initialTagID: draft.tagID, initialNote: draft.note) { content, minutes, tagID, occurredAt, note in
                 saveLog(existing: draft.log, content: content, minutes: minutes,
                         tagID: tagID, occurredAt: occurredAt, note: note)
             } onDelete: {
                 if let log = draft.log { context.delete(log); Haptics.rigid() }
             }
-        }
-        .sheet(item: $detail) { fuzzy in
-            FuzzyDetailSheet(fuzzy: fuzzy, tag: tags.first { $0.id == fuzzy.tagID },
-                             onEdit: { fuzzyDraft = FuzzyDraft(event: fuzzy) },
-                             onComplete: { complete(fuzzy: fuzzy) },
-                             onPostpone: { days in postpone(fuzzy: fuzzy, days: days) },
-                             onDelete: { context.delete(fuzzy); Haptics.rigid() })
+        case .habit(let habit):
+            HabitEditorView(habit: habit) { name, emoji, color, goal in
+                if let habit {
+                    habit.name = name
+                    habit.emoji = emoji
+                    habit.color = color
+                    habit.dailyGoal = goal
+                } else {
+                    context.insert(Habit(name: name, emoji: emoji, color: color, dailyGoal: goal))
+                }
+                try? context.save()
+            } onDelete: {
+                if let habit {
+                    for item in checkIns where item.habitID == habit.id { context.delete(item) }
+                    context.delete(habit)
+                    try? context.save()
+                    Haptics.rigid()
+                }
+            }
         }
     }
 
@@ -181,31 +209,30 @@ struct RootView: View {
         case .today:
             TodayView(settings: settings,
                       expanded: $homeExpanded,
-                      onOpenCalendar: { showCalendar = true },
-                      onAddExact: { exactDraft = ExactDraft(event: nil, day: nil) },
-                      onAddFuzzy: { fuzzyDraft = FuzzyDraft(event: nil) },
-                      onTapExact: { exactDraft = ExactDraft(event: $0, day: nil) },
-                      onTapFuzzy: { detail = $0 },
+                      onOpenCalendar: { present(.calendar) },
+                      onAddExact: { present(.exact(nil, nil)) },
+                      onAddFuzzy: { present(.fuzzy(nil)) },
+                      onTapExact: { present(.exact($0, nil)) },
+                      onTapFuzzy: { present(.fuzzyDetail($0)) },
                       onCompleteFuzzy: { complete(fuzzy: $0) },
-                      onOpenQuickAdd: { showQuickAdd = true })
+                      onOpenQuickAdd: { present(.quickAdd) },
+                      onOpenAdd: { present(.add) })
         case .focus:
-            DeepenView(habitsMode: $deepenHabits).environmentObject(settings)
+            DeepenView(habitsMode: $deepenHabits, onEditHabit: { present(.habit($0)) })
         case .records:
-            RecordsView(onTapExact: { exactDraft = ExactDraft(event: $0, day: nil) },
-                        onTapFuzzy: { detail = $0 },
-                        onEditLog: { logDraft = LogDraft(log: $0, content: $0.content,
-                                                         minutes: $0.durationMinutes, tagID: $0.tagID,
-                                                         note: $0.note) })
+            RecordsView(onTapExact: { present(.exact($0, nil)) },
+                        onTapFuzzy: { present(.fuzzyDetail($0)) },
+                        onEditLog: { present(.log(LogDraft(log: $0, content: $0.content,
+                                                          minutes: $0.durationMinutes, tagID: $0.tagID,
+                                                          note: $0.note))) })
         case .stats:
             StatsView()
         case .settings:
-            SettingsView(settings: settings)
+            SettingsView(settings: settings, onNotificationPermissionChange: { notificationRefresh += 1 })
         }
     }
 
     private var bottomBar: some View {
-        // 底栏和 FAB 放进同一个 GlassEffectContainer：iOS 26 上两者靠近时会先「融合」
-        // 成一块再分开（Liquid Glass 的标志性行为）；老系统上 GlassFusion 直接返回内容。
         GlassFusion(spacing: 8) {
             HStack(spacing: 0) {
                 ForEach(AppTab.allCases, id: \.self) { item in
@@ -227,7 +254,7 @@ struct RootView: View {
                             ZStack {
                                 if tab == item {
                                     Capsule()
-                                        .fill(Color.white.opacity(0.55))
+                                        .fill(Brand.green.opacity(0.15))
                                         .matchedGeometryEffect(id: "tabPill", in: tabNamespace)
                                 }
                             }
@@ -235,6 +262,7 @@ struct RootView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(tab == item ? .isSelected : [])
                 }
             }
             .padding(4)
@@ -242,103 +270,59 @@ struct RootView: View {
             .frame(height: 64)
             .fixedSize(horizontal: false, vertical: true)
             .glassPanel(in: Capsule(), tier: .thin)
-            .overlay(alignment: .topTrailing) {
-                // FAB 挂在胶囊的 overlay 上、而不是 ZStack 里：只有同一个容器内的玻璃
-                // 才会互相融合。用 offset 让它浮在胶囊上沿 8pt 处，不参与布局。
-                Group {
-                    if showsFloatingButton {
-                        floatingButton
-                            .offset(x: -4, y: -(Self.fabSize + 8))
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    }
-                }
-                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsFloatingButton)
-            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
     }
 
-    /// 悬浮按钮：iOS 26 上是能与底栏融合的 tinted glass；17/18 上 `.solid` 档退回实心
-    /// 主色圆，保证白 `+` 的对比度。尺寸固定 `fabSize`，位置由底栏 overlay 的 offset 决定。
-    private var floatingButton: some View {
+    private var recordButton: some View {
         Button {
             Haptics.soft()
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                showAddChooser = true
-            }
+            present(.log(LogDraft(log: nil, content: "", minutes: 30, tagID: nil)))
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: Self.fabSize, height: Self.fabSize)
+                .frame(width: 54, height: 54)
                 .glassPanel(in: Circle(), tint: Brand.green, tier: .solid, interactive: true)
         }
         .buttonStyle(PressableStyle(scale: 0.94))
+        .accessibilityLabel("记一笔")
     }
 
     private var addChooser: some View {
-        VStack(spacing: 0) {
-            Text("记点什么？")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Brand.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 12)
-
-            choiceRow(title: "精确日程", subtitle: "有明确起止时间，到点提醒", icon: "calendar", tint: Brand.blue) {
-                showAddChooser = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    exactDraft = ExactDraft(event: nil, day: nil)
+        GlassDialogForm(title: "记点什么？") {
+            VStack(spacing: 10) {
+                choiceRow("精确日程", icon: "calendar", tint: Brand.blue) { present(.exact(nil, nil)) }
+                choiceRow("缓冲事项", icon: "bolt", tint: Brand.green) { present(.fuzzy(nil)) }
+                choiceRow("活动记录", icon: "doc.text", tint: Brand.amber) {
+                    present(.log(LogDraft(log: nil, content: "", minutes: 30, tagID: nil)))
                 }
             }
-            choiceRow(title: "模糊日程", subtitle: "只有一个时间窗口，什么时候做都行", icon: "bolt", tint: Brand.green) {
-                showAddChooser = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    fuzzyDraft = FuzzyDraft(event: nil)
-                }
-            }
-            choiceRow(title: "活动记录", subtitle: "把刚做完的事记一笔", icon: "doc.text", tint: Brand.amber) {
-                showAddChooser = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    logDraft = LogDraft(log: nil, content: "", minutes: 30, tagID: nil)
-                }
-            }
-
-            Button("取消") { showAddChooser = false }
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Brand.ink.opacity(0.5))
-                .padding(.top, 14)
+        } actions: {
+            GlassDialogButton(title: "取消") { present(nil) }
         }
-        .padding(20)
-        .presentationDetents([.height(360)])
-        .presentationBackground(.thinMaterial)
     }
 
-    private func choiceRow(title: String, subtitle: String, icon: String,
-                           tint: Color, action: @escaping () -> Void) -> some View {
+    private func choiceRow(_ title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(tint)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(tint.opacity(0.16)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Brand.ink)
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Brand.ink.opacity(0.5))
-                }
+                    .frame(width: 28)
+                Text(title)
+                    .foregroundStyle(Brand.ink)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Brand.ink.opacity(0.3))
+                    .foregroundStyle(Brand.inkSoft)
             }
-            .padding(.vertical, 10)
+            .font(.system(size: 17, weight: .medium))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .glassPanel(corner: 18, tier: .thin, interactive: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle(scale: 0.97))
     }
 
     // MARK: 数据操作
@@ -418,7 +402,26 @@ struct RootView: View {
         Haptics.medium()
     }
 
+    private func complete(exact: ExactEvent, tagID: UUID?) {
+        guard !exact.done else { return }
+        exact.tagID = tagID
+        exact.done = true
+        context.insert(ActivityLog(content: exact.title, durationMinutes: max(exact.durationMinutes, 1),
+                                   tagID: tagID, occurredAt: exact.startAt, exactEventID: exact.id))
+        if let step = ["DAILY": DateComponents(day: 1), "WEEKLY": DateComponents(day: 7),
+                       "MONTHLY": DateComponents(month: 1)][exact.repeatRule],
+           let next = Calendar.current.date(byAdding: step, to: exact.startAt) {
+            context.insert(ExactEvent(title: exact.title, note: exact.note, startAt: next,
+                                      endAt: next.addingTimeInterval(exact.endAt.timeIntervalSince(exact.startAt)),
+                                      tagID: tagID, reminderOffsetMinutes: exact.reminderOffsetMinutes,
+                                      repeatRule: exact.repeatRule))
+        }
+        try? context.save()
+        Haptics.medium()
+    }
+
     private func complete(fuzzy: FuzzyEvent) {
+        guard fuzzy.isActive else { return }
         fuzzy.status = FuzzyStatus.done
         fuzzy.completedAt = Date()
         let log = ActivityLog(id: UUID(), content: "完成了：\(fuzzy.title)", durationMinutes: 30,
@@ -426,7 +429,7 @@ struct RootView: View {
         context.insert(log)
         try? context.save()
         Haptics.medium()
-        logDraft = LogDraft(log: log, content: log.content, minutes: 30, tagID: fuzzy.tagID, note: "")
+        present(.log(LogDraft(log: log, content: log.content, minutes: 30, tagID: fuzzy.tagID)))
     }
 
     private func postpone(fuzzy: FuzzyEvent, days: Int) {
