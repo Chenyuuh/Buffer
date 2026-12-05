@@ -3,9 +3,10 @@ package com.buffer.timemanager.ui
 import android.os.Build
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.IntOffset
 import com.buffer.timemanager.ui.theme.LocalIsDarkTheme
 import com.buffer.timemanager.ui.theme.LocalUIStyle
@@ -92,7 +93,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.DisposableEffect
@@ -161,7 +161,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
-import com.buffer.timemanager.ui.tour.TourAnchors
 import com.buffer.timemanager.ui.tour.TourOverlay
 import com.buffer.timemanager.ui.tour.TourStep
 import com.buffer.timemanager.ui.tour.tourAnchor
@@ -376,62 +375,68 @@ fun BufferRoot(
         listOf(
             TourStep(
                 anchor = "home.calendar",
-                title = "日历在这里",
-                body = "点它翻到任意一天，也能回到今天。首页只显示你选中的那一天。",
+                title = "查看某一天的日程",
+                body = "点日历图标，选一天查看精确日程。",
                 tab = "TODAY",
             ),
             TourStep(
                 anchor = "home.exact",
-                title = "精确日程",
-                body = "左边这列是几点做什么。点一下新建，到点只提醒一次。",
+                title = "给准时的事定时间",
+                body = "点「精确日程」旁的加号，填写开始和结束时间。需要提醒时，可以在日程中设置。",
                 tab = "TODAY",
             ),
             TourStep(
                 anchor = "home.fuzzy",
-                title = "缓冲池",
-                body = "只给一个时间窗口，这周做完都行。水越高越该做，没有「逾期」。",
+                title = "给灵活的事留个时间窗口",
+                body = "点「缓冲池」旁的加号，设定可做的日期范围。卡片水位越高，就越适合优先安排。",
                 tab = "TODAY",
             ),
             TourStep(
                 anchor = "home.todo",
                 title = "随手记",
-                body = "临时想到一句就放这儿，不占时间，也不催你。",
+                body = "点「随手记一句」，记下临时想到的事，无需设定日期。",
                 tab = "TODAY",
             ),
             TourStep(
                 anchor = "home.quickAdd",
-                title = "说一句就够了",
-                body = "「明天九点开会，下午三点取快递」——它会把一句话拆成几件事，时间自动填好。",
+                title = "用一句话录入日程",
+                body = "点「说一句」，试着输入「明天九点开会，下午三点取快递」，确认识别结果后再添加。",
                 tab = "TODAY",
             ),
             TourStep(
                 anchor = "tab.bar",
-                title = "四个地方",
-                body = "记录看你做过的事，Deepen 是你的专注与习惯，统计里有小票和周历。",
+                title = "用底栏切换页面",
+                body = "从左到右依次是今天、Deepen、记录、统计和设置。点图标就能切换。",
                 tab = "TODAY",
             ),
             TourStep(
                 anchor = "deepen.switch",
-                title = "Deepen 有两种模式",
-                body = "右上角在「专注 / 习惯」之间切换，番茄钟和每天的打卡都在这里。",
+                title = "在专注和习惯之间切换",
+                body = "点Deepen右上角的按钮，即可切换专注计时和习惯打卡。",
+                tab = "FOCUS",
+            ),
+            TourStep(
+                anchor = "deepen.start",
+                title = "开始一段专注",
+                body = "选择时长后点「开始专注」。计时中可以暂停，准备好后再继续。",
                 tab = "FOCUS",
             ),
             TourStep(
                 anchor = "deepen.habit",
-                title = "习惯可以这样看",
-                body = "清单、卡片、日历、热力图四种视角，点一下今天的圈就算打过卡。",
+                title = "创建习惯并打卡",
+                body = "点加号创建习惯，再点习惯的打卡圆圈记录一次完成。列表和日历可以查看进度。",
                 tab = "FOCUS",
             ),
             TourStep(
                 anchor = "records.filter",
-                title = "记录页",
-                body = "按精确、缓冲、记录筛。右上角的加号可以手动补一笔。",
+                title = "查看与补记活动",
+                body = "点顶部的分类筛选记录。想补记已经做过的事，点加号填写内容和时长。",
                 tab = "RECORDS",
             ),
             TourStep(
                 anchor = "stats.switch",
-                title = "统计不止一种",
-                body = "右上角这个胶囊在「统计 / 生活小票 / 周历」之间切换。",
+                title = "回顾时间花在哪里",
+                body = "点右上角的按钮，在统计、生活小票和周历之间切换。",
                 tab = "STATS",
             ),
         )
@@ -451,7 +456,6 @@ fun BufferRoot(
     // settings 为 null（还没读回来）时不动作，等真实值到了再判断 —— 避免老用户闪一下教程
     LaunchedEffect(settings?.hasSeenOnboarding) {
         if (settings?.hasSeenOnboarding == false && tourIndex < 0) {
-            TourAnchors.bounds.clear()
             tourIndex = 0
             tourReady = false
         }
@@ -554,7 +558,7 @@ fun BufferRoot(
     // 弹层出现时页面整体退干净：玻璃里只剩壁纸，不再透出底下的字。
     val sceneAlpha by animateFloatAsState(
         targetValue = if (liquidStyle && contentBlur && !hasDialogMotion) 0f else 1f,
-        animationSpec = tween(if (contentBlur) 220 else 300, easing = FastOutSlowInEasing),
+        animationSpec = tween(Motion.Base, easing = Motion.standard),
         label = "sceneAlpha",
     )
     // 回写到 MainActivity 的根节点；离开页面时务必复位，避免模糊残留。
@@ -954,7 +958,6 @@ fun BufferRoot(
                                 settings = s,
                                 anchor = anchor,
                                 onStartTour = {
-                                    TourAnchors.bounds.clear()
                                     tourIndex = 0
                                     tourReady = false
                                 },
@@ -1051,27 +1054,27 @@ fun BufferRoot(
         )
 
         // 引导：切到目标页，等界面停稳再亮高亮（否则会先闪一帧没有挖洞的暗屏）
-        LaunchedEffect(tourIndex, stepTabOf(tourSteps, tourIndex)) {
+        LaunchedEffect(tourIndex) {
             val step = tourSteps.getOrNull(tourIndex) ?: return@LaunchedEffect
             val targetTab = step.tab?.let { name -> Tab.entries.indexOfFirst { it.name == name } } ?: -1
             when (step.anchor) {
                 "deepen.habit" -> deepenHabits = true
-                "deepen.switch" -> deepenHabits = false
+                "deepen.switch", "deepen.start" -> deepenHabits = false
             }
             if (targetTab >= 0 && targetTab != tabIndex) {
                 tabIndex = targetTab
-                kotlinx.coroutines.delay(420)
+                delay(Motion.Slow.toLong())
             } else {
-                kotlinx.coroutines.delay(180)
+                delay(Motion.Quick.toLong())
             }
             tourReady = true
         }
 
         // 聚光引导：压暗整屏，只亮当前控件
         TourOverlay(
-            visible = tourIndex in tourSteps.indices && tourReady,
             steps = tourSteps,
-            index = tourIndex.coerceAtLeast(0),
+            index = tourIndex,
+            ready = tourReady,
             onNext = {
                 if (tourIndex >= tourSteps.lastIndex) {
                     tourIndex = -1
@@ -1506,7 +1509,7 @@ private fun ClassicBottomBar(current: Int, onChange: (Int) -> Unit) {
                 )
                 Box(
                     modifier = Modifier
-                        .offset(x = left)
+                        .offset { IntOffset(left.roundToPx(), 0) }
                         .align(Alignment.CenterStart)
                         .width(pillWidth)
                         .height(52.dp)
@@ -1519,7 +1522,7 @@ private fun ClassicBottomBar(current: Int, onChange: (Int) -> Unit) {
                         val selected = index == current
                         val tint by animateColorAsState(
                             targetValue = if (selected) primary else inactive.copy(alpha = 0.55f),
-                            animationSpec = tween(durationMillis = 180),
+                            animationSpec = tween(durationMillis = Motion.Quick),
                             label = "classicTabTint",
                         )
                         Column(
@@ -1592,22 +1595,20 @@ private fun LiquidBottomBar(current: Int, onChange: (Int) -> Unit) {
             animationSpec = springOf(damping = 0.58f, stiffness = 155f),
             label = "tabGlassTrail",
         )
-        val flow = remember { Animatable(1f) }
-        val density = LocalDensity.current
         LaunchedEffect(current) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            flow.snapTo(1f)
-            flow.animateTo(1f, springOf(damping = 0.42f, stiffness = 460f))
         }
 
-        val lagPx = with(density) { (lead - trail).toPx() }.let { kotlin.math.abs(it) }
-        val trailLeft = if (lead < trail) lead else trail
-        val trailWidth = pillWidth + (with(density) { lagPx.toDp() } * 0.75f).coerceAtMost(52.dp)
         Box(
             modifier = Modifier
-                .offset(x = trailLeft)
+                .offset { IntOffset(minOf(lead, trail).roundToPx(), 0) }
                 .align(Alignment.CenterStart)
-                .width(trailWidth)
+                .layout { measurable, constraints ->
+                    val lag = maxOf(lead, trail) - minOf(lead, trail)
+                    val width = constraints.constrainWidth((pillWidth + (lag * 0.75f).coerceAtMost(52.dp)).roundToPx())
+                    val capsule = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                    layout(capsule.width, capsule.height) { capsule.placeRelative(0, 0) }
+                }
                 .height(30.dp)
                 .alpha(0.26f)
                 .then(
@@ -1623,11 +1624,12 @@ private fun LiquidBottomBar(current: Int, onChange: (Int) -> Unit) {
 
         Box(
             modifier = Modifier
-                .offset(x = lead)
+                .offset { IntOffset(lead.roundToPx(), 0) }
                 .align(Alignment.CenterStart)
                 .width(pillWidth)
                 .height(46.dp)
                 .graphicsLayer {
+                    val lagPx = kotlin.math.abs((lead - trail).toPx())
                     scaleX = 1f + (lagPx / 260f).coerceAtMost(0.42f)
                     scaleY = 1f - (scaleX - 1f) * 0.30f
                 }
@@ -1658,7 +1660,7 @@ private fun LiquidBottomBar(current: Int, onChange: (Int) -> Unit) {
                 }
                 val tint by animateColorAsState(
                     targetValue = if (selected) primary else inactive.copy(alpha = if (liquid) 0.78f else 0.52f),
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = Motion.Quick),
                     label = "tabTint",
                 )
                 Box(
@@ -1700,7 +1702,7 @@ private fun TabEntrance(tabIndex: Int, content: @Composable () -> Unit) {
         direction.intValue = if (tabIndex >= lastTab) 1 else -1
         lastTab = tabIndex
         progress.snapTo(0f)
-        progress.animateTo(1f, spring(dampingRatio = if (liquid) 0.92f else 0.72f, stiffness = 240f))
+        progress.animateTo(1f, spring(dampingRatio = if (liquid) 0.92f else 0.72f, stiffness = 190f))
     }
     Box(
         modifier = Modifier

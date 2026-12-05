@@ -187,7 +187,7 @@ fun Modifier.pressGlow(shape: Shape): Modifier = composed {
     var touch by remember { mutableStateOf(Offset.Zero) }
     val glow by animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressed) 75 else 210),
+        animationSpec = tween(durationMillis = if (pressed) Motion.Quick / 2 else Motion.Base),
         label = "pressGlow",
     )
     this

@@ -128,8 +128,8 @@ internal class LiquidDialogScene {
     }
 }
 
-private val DialogEnter = tween<Float>(360, easing = CubicBezierEasing(0.20f, 0.72f, 0.30f, 1f))
-private val DialogExit = tween<Float>(280, easing = CubicBezierEasing(0.42f, 0f, 0.80f, 0.55f))
+private val DialogEnter = tween<Float>(Motion.Slow, easing = CubicBezierEasing(0.20f, 0.72f, 0.30f, 1f))
+private val DialogExit = tween<Float>(Motion.Base, easing = CubicBezierEasing(0.42f, 0f, 0.80f, 0.55f))
 
 /**
  * 所有弹层的统一外壳：**居中**弹窗（不再是底部 sheet）。
@@ -217,7 +217,7 @@ fun BufferDialog(
         if (!closing && dismissable) {
             closing = true
             scope.launch {
-                if (liquid) progress.animateTo(0f, DialogExit) else delay(150)
+                if (liquid) progress.animateTo(0f, DialogExit) else delay(Motion.Quick.toLong())
                 currentDismiss()
             }
         }
@@ -238,17 +238,17 @@ fun BufferDialog(
 
         val scale = if (liquid) null else animateFloatAsState(
             targetValue = if (closing) 0.96f else if (shown) 1f else 0.92f,
-            animationSpec = if (closing) tween(150) else spring(dampingRatio = 0.74f, stiffness = 320f),
+            animationSpec = if (closing) tween(Motion.Quick) else spring(dampingRatio = 0.74f, stiffness = 320f),
             label = "dialogScale",
         )
         val fade = if (liquid) null else animateFloatAsState(
             targetValue = if (closing || !shown) 0f else 1f,
-            animationSpec = tween(if (closing) 150 else 280),
+            animationSpec = tween(if (closing) Motion.Quick else Motion.Base),
             label = "dialogAlpha",
         )
         val rise = if (liquid) null else animateDpAsState(
             targetValue = if (shown && !closing) 0.dp else 14.dp,
-            animationSpec = if (closing) tween(150) else spring(dampingRatio = 0.78f, stiffness = 300f),
+            animationSpec = if (closing) tween(Motion.Quick) else spring(dampingRatio = 0.78f, stiffness = 300f),
             label = "dialogRise",
         )
         var panel by remember { mutableStateOf<Rect?>(null) }

@@ -93,6 +93,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,6 +136,7 @@ import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.UIStyle
 import com.buffer.timemanager.ui.theme.LiquidGlassSurface
+import com.buffer.timemanager.ui.theme.Motion
 import com.buffer.timemanager.ui.theme.springOf
 import com.buffer.timemanager.ui.theme.urgencyColor
 import java.time.LocalDate
@@ -262,8 +264,8 @@ fun TodayScreen(
         AnimatedContent(
             targetState = hero,
             transitionSpec = {
-                (fadeIn(tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = springOf(0.8f, 380f))) togetherWith
-                    (fadeOut(tween(160)) + scaleOut(targetScale = 1.04f)) using SizeTransform(clip = false)
+                (fadeIn(tween(Motion.Base)) + scaleIn(initialScale = 0.96f, animationSpec = springOf(0.8f, 380f))) togetherWith
+                    (fadeOut(tween(Motion.Quick)) + scaleOut(targetScale = 1.04f)) using SizeTransform(clip = false)
             },
             label = "todayHero",
         ) { isHero ->
@@ -358,7 +360,6 @@ fun TodayScreen(
                             // 左：精确日程（普通 Column，与右栏同一套滚动容器）
                             HomeColumn(
                                 modifier = Modifier
-                                    .tourAnchor("home.exact")
                                     .weight(leftWeight)
                                     .fillMaxHeight()
                                     .then(
@@ -373,7 +374,7 @@ fun TodayScreen(
                                         title = "精确日程",
                                         count = pendingExacts.size,
                                         accent = MaterialTheme.colorScheme.secondary,
-                                        trailing = { AddGlyph("新建精确日程", onAddExact, anchor) },
+                                        trailing = { AddGlyph("新建精确日程", onAddExact, anchor, Modifier.tourAnchor("home.exact")) },
                                     )
                                 },
                             ) {
@@ -433,7 +434,6 @@ fun TodayScreen(
                             // 右：缓冲池（同样普通 Column + verticalScroll）
                             HomeColumn(
                                 modifier = Modifier
-                                    .tourAnchor("home.fuzzy")
                                     .weight(1f - leftWeight)
                                     .fillMaxHeight()
                                     .then(
@@ -449,7 +449,7 @@ fun TodayScreen(
                                         // 徽章始终存在（即使 0）——省掉它会因内边距造成两栏高度差
                                         count = fuzzies.size,
                                         accent = MaterialTheme.colorScheme.primary,
-                                        trailing = { AddGlyph("新建缓冲事项", onAddFuzzy, anchor) },
+                                        trailing = { AddGlyph("新建缓冲事项", onAddFuzzy, anchor, Modifier.tourAnchor("home.fuzzy")) },
                                     )
                                 },
                             ) {
@@ -491,8 +491,7 @@ fun TodayScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .heightIn(max = todosMax)
-                            .tourAnchor("home.todo"),
+                            .heightIn(max = todosMax),
                     )
                 }
             }
@@ -563,19 +562,19 @@ private fun HeroToday(
     )
     val fabAlpha by animateFloatAsState(
         targetValue = if (fabShown) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = Motion.Base),
         label = "heroFabAlpha",
     )
 
     // 进页面 0 → N 滚一次
     val exactValue by animateFloatAsState(
         targetValue = if (entered) exactCount.toFloat() else 0f,
-        animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 2 * Motion.Base, easing = Motion.standard),
         label = "heroExactCount",
     )
     val fuzzyValue by animateFloatAsState(
         targetValue = if (entered) fuzzies.size.toFloat() else 0f,
-        animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 2 * Motion.Base, easing = Motion.standard),
         label = "heroFuzzyCount",
     )
 
@@ -879,7 +878,7 @@ private fun MorphDigits(
     ) {
         AnimatedContent(
             targetState = value,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            transitionSpec = { fadeIn(tween(Motion.Quick)) togetherWith fadeOut(tween(Motion.Quick)) },
             label = "morphDigits",
         ) { digits ->
             Text(
@@ -922,7 +921,7 @@ private fun ScrollCue() {
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "scrollCueShift",
@@ -931,7 +930,9 @@ private fun ScrollCue() {
         Icons.Rounded.KeyboardArrowDown,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-        modifier = Modifier.size(20.dp).offset(y = (shift * 4f).dp),
+        modifier = Modifier
+            .size(20.dp)
+            .offset { IntOffset(0, (shift * 4.dp.toPx()).roundToInt()) },
     )
 }
 
@@ -975,9 +976,9 @@ private fun EmptyRule(widthFraction: Float) {
 
 /** 小节标题右侧的圆形加号。 */
 @Composable
-private fun AddGlyph(description: String, onClick: () -> Unit, anchor: TapAnchor? = null) {
+private fun AddGlyph(description: String, onClick: () -> Unit, anchor: TapAnchor?, modifier: Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(24.dp)
             .clip(CircleShape)
             .captureTapAnchor(anchor)
@@ -1180,6 +1181,7 @@ private fun TodosCard(
                 .heightIn(min = 46.dp)
                 .clip(RoundedCornerShape(23.dp))
                 .clickable(onClick = onOpenTodoComposer)
+                .tourAnchor("home.todo")
                 .padding(start = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

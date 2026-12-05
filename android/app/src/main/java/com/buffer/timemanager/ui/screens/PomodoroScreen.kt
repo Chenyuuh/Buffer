@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.buffer.timemanager.ui.tour.tourAnchor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -218,7 +219,7 @@ fun PomodoroScreen(
         }
         PrimaryPillButton(
             text = mainText,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tourAnchor("deepen.start"),
             onClick = {
                 when {
                     timer.running -> onPause()

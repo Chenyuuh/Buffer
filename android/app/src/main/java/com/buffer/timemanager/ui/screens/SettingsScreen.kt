@@ -337,7 +337,7 @@ fun SettingsScreen(
                 InsetDivider()
                 InsetRow(minHeight = 54.dp) {
                     Text(
-                        text = "系统通知权限没开，上面这些开关不会生效。",
+                        text = "提醒需要开启系统通知权限",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
@@ -472,7 +472,7 @@ fun SettingsScreen(
         InsetGroup(
             modifier = Modifier.fillMaxWidth(),
             tintAlpha = 0.40f,
-            title = "关于 Buffer",
+            title = "关于Buffer",
         ) {
             AboutIntro()
             InsetDivider()
@@ -590,29 +590,25 @@ private fun AboutIntro() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Buffer 是一个把时间分成两条轨道的工具。",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
+            text = "当前版本",
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant.copy(alpha = 0.68f),
+        )
+        Text(
+            text = "${BuildConfig.APP_VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
         )
         Text(
-            text = "该准时的事放进精确日程，到点提醒一次；不必卡死时间的事放进缓冲池，" +
-                "只给一个最早到最晚的窗口，哪天做都行。缓冲事项用一条水位表达紧迫度，" +
-                "颜色随水位从薄荷走到珊瑚，不标红、不算逾期。",
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant.copy(alpha = 0.78f),
+            text = "Buffer帮你安排日程，也给计划留一点弹性。必须准时的事设定具体时段，时间灵活的事放进缓冲池。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurfaceVariant.copy(alpha = 0.82f),
         )
         Text(
-            text = "做完的事记进活动记录，可以补一句备注；统计页把一周的记录画成时间轴，" +
-                "也能看看今天手机用在了哪里。Deepen 里一半是番茄钟，一半是每天一点的习惯。" +
-                "所有数据只留在这台手机上，导出一份 JSON 就能带走。",
+            text = "用专注计时、习惯打卡和活动记录，回顾每天的时间分配。数据保存在本机，可随时导出备份。",
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant.copy(alpha = 0.78f),
-        )
-        Text(
-            text = "当前版本 ${BuildConfig.APP_VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant.copy(alpha = 0.55f),
+            color = cs.onSurfaceVariant.copy(alpha = 0.72f),
         )
     }
 }

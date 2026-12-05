@@ -502,7 +502,7 @@ fun WaterLevelCard(
                     LaunchedEffect(Unit) { appeared = true }
                     val pop by animateFloatAsState(
                         targetValue = if (appeared) 1f else 1.04f,
-                        animationSpec = tween(80, easing = Motion.standard),
+                        animationSpec = tween(Motion.Quick, easing = Motion.standard),
                         label = "numberPop",
                     )
                     Text(

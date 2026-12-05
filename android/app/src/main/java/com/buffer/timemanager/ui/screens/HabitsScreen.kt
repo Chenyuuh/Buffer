@@ -114,7 +114,6 @@ fun HabitsScreen(
 
         Spacer(Modifier.height(16.dp))
         Row(
-            modifier = Modifier.tourAnchor("deepen.habit"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -130,6 +129,7 @@ fun HabitsScreen(
             val addSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
                 modifier = Modifier
+                    .tourAnchor("deepen.habit")
                     .size(40.dp)
                     .liquidPress(addSource, scale = 0.90f)
                     .clip(CircleShape)
