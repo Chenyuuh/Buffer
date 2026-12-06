@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 77,
-  "versionName": "5.2.4",
+  "versionCode": 78,
+  "versionName": "5.2.5",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.4/Buffer-5.2.4.apk",
-  "sha256": "b17278744ea1b7d05d483d8f8de0efc65b9d733c05dcf0e657304bd587195dc1",
-  "sizeBytes": 20721249,
-  "notes": ["feat: 一句话解析覆盖相对日期与周/月说法，重复日程支持工作日与每周几，发布 5.2.4 (77)"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.4"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.5/Buffer-5.2.5.apk",
+  "sha256": "cc7aa3ae32df03c965efea0309e2d8b2791ec4a81101bae852cc77c66ff8fa62",
+  "sizeBytes": 20721245,
+  "notes": ["发布 5.2.5：识别口语时间窗口，随手记移到首页，拆句结果分流入列"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.5"
 }
