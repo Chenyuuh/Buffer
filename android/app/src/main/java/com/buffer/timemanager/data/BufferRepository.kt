@@ -131,6 +131,16 @@ class BufferRepository(
         return id
     }
 
+    /** 一句话确认后整批写入，失败时可安全重试。提醒只在事务提交后安排。 */
+    suspend fun addQuickEvents(exacts: List<ExactEvent>, fuzzies: List<FuzzyEvent>): Pair<List<Long>, List<Long>> {
+        val (exactIds, fuzzyIds) = db.withTransaction {
+            exacts.map { exactDao.insert(it) } to fuzzies.map { fuzzyDao.insert(it) }
+        }
+        exacts.zip(exactIds).forEach { (event, id) -> runCatching { scheduler.schedule(event.copy(id = id)) } }
+        notifyDataChanged()
+        return exactIds to fuzzyIds
+    }
+
     suspend fun deleteExact(event: ExactEvent) {
         scheduler.cancel(event.id)
         exactDao.delete(event)

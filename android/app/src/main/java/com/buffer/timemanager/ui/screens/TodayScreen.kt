@@ -36,13 +36,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,13 +71,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -102,7 +98,6 @@ import androidx.compose.ui.zIndex
 import com.buffer.timemanager.data.ExactEvent
 import com.buffer.timemanager.data.FuzzyEvent
 import com.buffer.timemanager.data.Tag
-import com.buffer.timemanager.data.Todo
 import com.buffer.timemanager.domain.UrgencyStage
 import com.buffer.timemanager.domain.greeting
 import com.buffer.timemanager.domain.hhmm
@@ -133,7 +128,6 @@ import com.buffer.timemanager.ui.components.tapScale
 import com.buffer.timemanager.ui.theme.BufferBlue
 import com.buffer.timemanager.ui.theme.BufferGreen
 import com.buffer.timemanager.ui.theme.CardShape
-import com.buffer.timemanager.ui.theme.Effects
 import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.theme.LocalUIStyle
 import com.buffer.timemanager.ui.theme.UIStyle
@@ -174,7 +168,6 @@ fun TodayScreen(
     fuzzies: List<FuzzyEvent>,
     finishedExacts: List<ExactEvent>,
     tags: List<Tag>,
-    todos: List<Todo>,
     onOpenCalendar: () -> Unit,
     onAddExact: () -> Unit,
     onAddFuzzy: () -> Unit,
@@ -185,14 +178,14 @@ fun TodayScreen(
     onQuickAdd: () -> Unit,
     onOpenQuickAdd: () -> Unit = {},
     quickAddAnchor: TapAnchor? = null,
+    onQuickAddLanding: (Boolean, LayoutCoordinates) -> Unit,
+    onQuickAddCardPosition: ((Boolean, Long, LayoutCoordinates) -> Unit)? = null,
     onOpenTodoComposer: () -> Unit,
-    onToggleTodo: (Todo) -> Unit,
-    onDeleteTodo: (Todo) -> Unit,
     onOpenDayLog: (ExactEvent) -> Unit,
     anchor: TapAnchor? = null,
     startExpanded: Boolean = false,
     forceExpanded: Boolean = false,
-    forceCollapsed: Boolean = false,
+    tutorialHero: Boolean? = null,
 ) {
     // 面包屑：崩溃在原生层/渲染线程时，也能知道最后停在哪一页
     val ctx = LocalContext.current
@@ -200,7 +193,6 @@ fun TodayScreen(
     val narrow = LocalConfiguration.current.screenWidthDp < 600
     val leftWeight = if (narrow) 0.46f else 0.5f
     val pendingExacts = exacts.filter { !it.done }
-    val openTodos = todos.filter { !it.done }
 
     // 入场动效只播一次：rememberSaveable 标记，转屏 / 回前台都不重播
     val entrancePlaying = rememberEntrancePlayback("today")
@@ -208,7 +200,7 @@ fun TodayScreen(
     // ---------------- 两态状态机 ----------------
     var hero by rememberSaveable { mutableStateOf(!startExpanded) }
     // 聚光引导指到「说一句」时必须回到收起态，否则那个控件不存在
-    LaunchedEffect(forceCollapsed) { if (forceCollapsed) hero = true }
+    LaunchedEffect(tutorialHero) { tutorialHero?.let { hero = it } }
 
     // 引导要指出精确/缓冲两栏和随手记，这几样只在展开态里，所以引导期间钉在展开态
     LaunchedEffect(forceExpanded) {
@@ -227,25 +219,6 @@ fun TodayScreen(
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
 
-    val noteEditing = WindowInsets.isImeVisible
-    val shade by animateFloatAsState(
-        targetValue = if (noteEditing) 0.12f else 0f,
-        label = "noteBackdropShade",
-    )
-    val defocus = if (noteEditing && Effects.glassBlurEnabled) {
-        Modifier.blur(8.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-    } else {
-        Modifier
-    }
-    val shadeBrush = remember {
-        Brush.verticalGradient(
-            0f to Color.Transparent,
-            0.18f to Color.Black,
-            0.90f to Color.Black,
-            1f to Color.Transparent,
-        )
-    }
-
     // 紧急出口：长按标题 / 日期直接打开诊断页（没崩过也能看面包屑）
     val diagnostics = {
         Toast.makeText(ctx, "诊断信息", Toast.LENGTH_SHORT).show()
@@ -253,11 +226,7 @@ fun TodayScreen(
         Unit
     }
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize().drawBehind {
-            if (shade > 0f) drawRect(shadeBrush, alpha = shade)
-        },
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val narrowTitle = maxWidth < 360.dp
         val denseHero = maxHeight < 620.dp
 
@@ -281,12 +250,11 @@ fun TodayScreen(
                     onOpenCalendar = onOpenCalendar,
                     onDiagnostics = diagnostics,
                     onQuickAdd = onQuickAdd,
-                    onOpenQuickAdd = onOpenQuickAdd,
-                    anchor = quickAddAnchor,
+                    onOpenTodoComposer = onOpenTodoComposer,
                     onCollapse = { hero = false },
                 )
             } else {
-                // ---------------- 工作态：双栏 + 随手记（做减法后的原结构） ----------------
+                // ---------------- 工作态：双栏 + 一句话入口 ----------------
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
@@ -295,14 +263,12 @@ fun TodayScreen(
                         .heroPullGesture(hero, onPull = { hero = true })
                         .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 ) {
-                    // 日程和随手记共用一个固定边界。矮屏给输入行留出空间。
-                    val todosMax = maxOf(maxHeight * 0.28f, minOf(110.dp, maxHeight / 2))
+                    val quickAddHeight = minOf(56.dp, maxHeight / 3)
                     Column(
                         modifier = Modifier
-                            .height(maxHeight - todosMax)
+                            .height(maxHeight - quickAddHeight)
                             .fillMaxWidth()
-                            .clipToBounds()
-                            .then(defocus),
+                            .clipToBounds(),
                     ) {
                         Spacer(Modifier.height(8.dp))
 
@@ -346,6 +312,7 @@ fun TodayScreen(
                         ) {
                             // 左：精确日程（普通 Column，与右栏同一套滚动容器）
                             HomeColumn(
+                                onListPositioned = { onQuickAddLanding(true, it) },
                                 modifier = Modifier
                                     .weight(leftWeight)
                                     .fillMaxHeight(),
@@ -368,7 +335,10 @@ fun TodayScreen(
                                             tag = tags.firstOrNull { it.id == event.tagId },
                                             modifier = Modifier
                                                 .staggerEnter(index, entrancePlaying)
-                                                .captureTapAnchor(anchor),
+                                                .captureTapAnchor(anchor)
+                                                .then(if (onQuickAddCardPosition == null) Modifier else Modifier.onGloballyPositioned {
+                                                    onQuickAddCardPosition(true, event.id, it)
+                                                }),
                                             onClick = { onExactClick(event) },
                                             onLongClick = { onExactLongPress(event) },
                                         )
@@ -413,6 +383,7 @@ fun TodayScreen(
 
                             // 右：缓冲池（同样普通 Column + verticalScroll）
                             HomeColumn(
+                                onListPositioned = { onQuickAddLanding(false, it) },
                                 modifier = Modifier
                                     .weight(1f - leftWeight)
                                     .fillMaxHeight(),
@@ -438,10 +409,12 @@ fun TodayScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .staggerEnter(index, entrancePlaying)
-                                                .captureTapAnchor(anchor),
+                                                .captureTapAnchor(anchor)
+                                                .then(if (onQuickAddCardPosition == null) Modifier else Modifier.onGloballyPositioned {
+                                                    onQuickAddCardPosition(false, event.id, it)
+                                                }),
                                             compact = true,
                                             height = HomeCardHeight,
-                                            animateWaves = !noteEditing,
                                             onClick = { onFuzzyClick(event) },
                                             onComplete = { onFuzzyClick(event) },
                                         )
@@ -451,19 +424,13 @@ fun TodayScreen(
                             }
                         }
                     }
-                    TodosCard(
-                        todos = todos,
-                        openCount = openTodos.size,
-                        onOpenTodoComposer = onOpenTodoComposer,
-                        onToggleTodo = onToggleTodo,
-                        onDeleteTodo = onDeleteTodo,
-                        compact = todosMax < 110.dp,
-                        editing = noteEditing,
-                        overlay = true,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .heightIn(max = todosMax),
+                    HomeEntry(
+                        label = "说一句，拆成几件事",
+                        tourId = "home.quickAdd",
+                        onClick = onOpenQuickAdd,
+                        anchor = quickAddAnchor,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth().height(minOf(48.dp, quickAddHeight)),
                     )
                 }
             }
@@ -516,8 +483,7 @@ private fun HeroToday(
     onOpenCalendar: () -> Unit,
     onDiagnostics: () -> Unit,
     onQuickAdd: () -> Unit,
-    onOpenQuickAdd: () -> Unit,
-    anchor: TapAnchor? = null,
+    onOpenTodoComposer: () -> Unit,
     onCollapse: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -690,44 +656,12 @@ private fun HeroToday(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val liquid = LocalUIStyle.current == UIStyle.LIQUID
-            val quickShape = RoundedCornerShape(24.dp)
-            val quickMaterial = if (liquid) {
-                Modifier.liquidMaterial(quickShape, opacity = 0.11f, edgeAlpha = 1.03f)
-            } else Modifier.clip(quickShape).background(cs.surface.copy(alpha = 0.62f))
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .then(quickMaterial)
-                    .then(if (liquid) Modifier.tapScale(onClick = onOpenQuickAdd) else Modifier.clickable(onClick = onOpenQuickAdd))
-                    .tourAnchor("home.quickAdd")
-                    .captureTapAnchor(anchor)
-                    .padding(start = 16.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "说一句，拆成几件事",
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13.sp,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(cs.primary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            }
+            HomeEntry(
+                label = "随手记一句",
+                tourId = "home.todo",
+                onClick = onOpenTodoComposer,
+                modifier = Modifier.weight(1f).height(48.dp),
+            )
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
@@ -976,6 +910,7 @@ private fun AddGlyph(description: String, onClick: () -> Unit, anchor: TapAnchor
 @Composable
 private fun HomeColumn(
     modifier: Modifier = Modifier,
+    onListPositioned: (LayoutCoordinates) -> Unit,
     header: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -986,6 +921,7 @@ private fun HomeColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .onGloballyPositioned(onListPositioned)
                 .verticalScroll(rememberScrollState()),
             content = content,
         )
@@ -1105,157 +1041,50 @@ private fun ExactCard(
     }
 }
 
-/**
- * 贴底的随手记：标题 + 计数徽章 + 输入胶囊 + 待办列表。
- *
- * 卡身收紧到 96–132dp（键盘弹出时 [compact] 放开高度限制，优先显示输入行）。
- */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TodosCard(
-    todos: List<Todo>,
-    openCount: Int,
-    onOpenTodoComposer: () -> Unit,
-    onToggleTodo: (Todo) -> Unit,
-    onDeleteTodo: (Todo) -> Unit,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-    editing: Boolean = false,
-    overlay: Boolean = false,
+private fun HomeEntry(
+    label: String,
+    tourId: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    anchor: TapAnchor? = null,
 ) {
-    val haptics = LocalHapticFeedback.current
-
-    BufferCard(
+    val cs = MaterialTheme.colorScheme
+    val liquid = LocalUIStyle.current == UIStyle.LIQUID
+    val quickShape = RoundedCornerShape(24.dp)
+    val quickMaterial = if (liquid) {
+        Modifier.liquidMaterial(quickShape, opacity = 0.11f, edgeAlpha = 1.03f)
+    } else Modifier.clip(quickShape).background(cs.surface.copy(alpha = 0.62f))
+    Row(
         modifier = modifier
-            .heightIn(
-                min = if (compact) 0.dp else 96.dp,
-                max = if (compact || overlay) Dp.Unspecified else 132.dp,
-            )
-            .then(if (editing) Modifier else Modifier.pressGlow(CardShape)),
-        contentPadding = 12,
-        showGlass = !editing && !overlay,
-        color = if (overlay) MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
-        else MaterialTheme.colorScheme.surface,
+            .then(quickMaterial)
+            .then(if (liquid) Modifier.tapScale(onClick = onClick) else Modifier.clickable(onClick = onClick))
+            .tourAnchor(tourId)
+            .captureTapAnchor(anchor)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 可用高度很小时优先显示输入行。
-        if (!compact) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "随手记",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.2.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                )
-                Spacer(Modifier.width(6.dp))
-                CountBadge(count = openCount, color = MaterialTheme.colorScheme.tertiary)
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
-        Row(
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            fontSize = 13.sp,
+            color = cs.onSurfaceVariant.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 46.dp)
-                .clip(RoundedCornerShape(23.dp))
-                .clickable(onClick = onOpenTodoComposer)
-                .tourAnchor("home.todo")
-                .padding(start = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(cs.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "随手记一句",
-                modifier = Modifier.weight(1f),
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            Icon(
+                Icons.Rounded.Add,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(17.dp),
             )
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Add,
-                    contentDescription = "随手记",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-
-        if (!compact) {
-            Spacer(Modifier.height(4.dp))
-            if (todos.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // 首页便签可以长高，超过可用空间后由内容区滚动。
-                        .heightIn(max = if (overlay) 220.dp else 40.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    todos.forEach { todo ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(30.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .tapScale {
-                                        if (!todo.done) {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                        onToggleTodo(todo)
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                // 勾选动画：圆环扫 360°（140ms）→ PathMeasure 画勾（160ms）→ 淡淡填充
-                                AnimatedCheckMark(
-                                    checked = todo.done,
-                                    tint = if (todo.done) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    dimension = 18.dp,
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = todo.content,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (todo.done) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                textDecoration = if (todo.done) TextDecoration.LineThrough else null,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .tapScale { onDeleteTodo(todo) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "×",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

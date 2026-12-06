@@ -15,14 +15,14 @@ class QuickAddParserTest {
         val draft = QuickAddParser.parse("一个星期后准备洗被子", today).single()
         assertEquals(LocalDate.of(2026, 12, 13), draft.date)
         assertNull(draft.startMinute)
-        assertEquals("准备洗被子", draft.title)
+        assertEquals("洗被子", draft.title)
     }
 
     @Test
     fun `过一个星期`() {
         val draft = QuickAddParser.parse("过一个星期准备洗被子", today).single()
         assertEquals(LocalDate.of(2026, 12, 13), draft.date)
-        assertEquals("准备洗被子", draft.title)
+        assertEquals("洗被子", draft.title)
     }
 
     @Test
@@ -118,5 +118,64 @@ class QuickAddParserTest {
         assertEquals(LocalDate.of(2026, 12, 7), draft.date)
         assertNull(draft.startMinute)
         assertEquals("买菜", draft.title)
+    }
+    @Test
+    fun `截图原句拆成两个窗口和一个精确日程`() {
+        val drafts = QuickAddParser.parse("这两天准备造一下小鼠模型，下个月要预约车票，后天下午3点开会", today)
+        assertEquals(listOf("造小鼠模型", "预约车票", "开会"), drafts.map { it.title })
+        assertEquals(listOf(false, false, true), drafts.map { it.isExact })
+        assertEquals(today, drafts[0].date)
+        assertEquals(today.plusDays(2), drafts[0].latestDate)
+        assertEquals(LocalDate.of(2027, 1, 1), drafts[1].date)
+        assertEquals(LocalDate.of(2027, 1, 31), drafts[1].latestDate)
+        assertEquals(today.plusDays(2), drafts[2].date)
+        assertEquals(15 * 60, drafts[2].startMinute)
+    }
+
+    @Test
+    fun `口语近几天和书面期限`() {
+        val inputs = mapOf(
+            "今明两天检查文稿" to 1L, "最近几天检查文稿" to 2L,
+            "我这两天想检查一下文稿" to 2L, "未来几天检查文稿" to 2L,
+            "在两天内检查文稿" to 2L, "3日之内检查文稿" to 3L,
+        )
+        inputs.forEach { (input, length) ->
+            val draft = QuickAddParser.parse(input, today).single()
+            assertEquals(input, "检查文稿", draft.title)
+            assertEquals(input, today, draft.date)
+            assertEquals(input, today.plusDays(length), draft.latestDate)
+            assertNull(input, draft.startMinute)
+        }
+    }
+
+    @Test
+    fun `保留有任务含义的词`() {
+        listOf("准备会议资料", "准备材料", "清点准备金", "阅读月报", "找一下子系列的资料", "材料准备工作").forEach { title ->
+            assertEquals(title, QuickAddParser.parse("这两天$title", today).single().title)
+        }
+    }
+
+    @Test
+    fun `第二件事可以省略日期和标点`() {
+        val (first, second) = QuickAddParser.parse("明早九点开会然后下午3:30取快递", today)
+        assertEquals(today.plusDays(1), first.date)
+        assertEquals(first.date, second.date)
+        assertEquals(15 * 60 + 30, second.startMinute)
+        assertEquals("取快递", second.title)
+    }
+
+    @Test
+    fun `窗口加钟点不指定某一天`() {
+        val draft = QuickAddParser.parse("下个月下午三点取快递", today).single()
+        assertEquals(LocalDate.of(2027, 1, 31), draft.latestDate)
+        assertNull(draft.startMinute)
+        assertEquals("下午3点取快递", draft.title)
+    }
+
+    @Test
+    fun `下个月昵称和绝对日期跨年`() {
+        val endOfYear = LocalDate.of(2026, 12, 31)
+        assertEquals(LocalDate.of(2027, 1, 4), QuickAddParser.parse("1月4日下午两点复查", endOfYear).single().date)
+        assertEquals(LocalDate.of(2027, 1, 2), QuickAddParser.parse("这两天写报告", endOfYear).single().latestDate)
     }
 }

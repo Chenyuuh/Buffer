@@ -116,6 +116,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -138,7 +139,6 @@ import com.buffer.timemanager.data.FuzzyEvent
 import com.buffer.timemanager.data.RepeatRule
 import com.buffer.timemanager.data.Todo
 import com.buffer.timemanager.domain.Clock
-import com.buffer.timemanager.domain.QuickAddParser
 import com.buffer.timemanager.domain.hhmm
 import com.buffer.timemanager.domain.isActive
 import com.buffer.timemanager.domain.overlapsDay
@@ -206,7 +206,6 @@ import com.buffer.timemanager.ui.update.UpdateViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -511,6 +510,8 @@ fun BufferRoot(
     val anchor = remember { TapAnchor() }
     // 首页「说一句」单独一个锚点：和日历共用会被后布局的控件覆盖。
     val quickAddAnchor = remember { TapAnchor() }
+    val quickAddLandings = remember { mutableMapOf<Boolean, LayoutCoordinates>() }
+    val quickAddCardPositions = remember(quickAddOpen) { mutableMapOf<Pair<Boolean, Long>, LayoutCoordinates>() }
 
 
     // 切 tab 记一条面包屑（LaunchedEffect：每次切换只写一次）
@@ -812,7 +813,6 @@ fun BufferRoot(
                         fuzzies = activeFuzzies,
                         finishedExacts = todayExacts.filter { it.done },
                         tags = tags,
-                        todos = todos,
                         onOpenCalendar = { showCalendar = true },
                         onAddExact = {
                             exactForm = ExactForm(null, today, LocalTime.of(9, 0), LocalTime.of(10, 0))
@@ -834,16 +834,22 @@ fun BufferRoot(
                         onQuickAdd = { showAddChooser = true },
                         onOpenQuickAdd = { quickAddOpen = true },
                         quickAddAnchor = quickAddAnchor,
+                        onQuickAddLanding = { exact, coordinates -> quickAddLandings[exact] = coordinates },
+                        onQuickAddCardPosition = if (quickAddOpen) {
+                            { exact, id, coordinates -> quickAddCardPositions[exact to id] = coordinates }
+                        } else null,
                         onOpenTodoComposer = { todoComposer = true },
-                        onToggleTodo = { todo -> scope.launch { repo.toggleTodo(todo) } },
-                        onDeleteTodo = { todo -> scope.launch { repo.deleteTodo(todo) } },
                         onOpenDayLog = { event ->
                             logForm = LogForm("完成了：${event.title}", 30, event.tagId, event.id, null)
                         },
                         anchor = anchor,
                         startExpanded = settings?.homeExpandedByDefault == true,
                         forceExpanded = tourIndex >= 0,
-                        forceCollapsed = tourSteps.getOrNull(tourIndex)?.anchor == "home.quickAdd",
+                        tutorialHero = when (tourSteps.getOrNull(tourIndex)?.anchor) {
+                            "home.todo" -> true
+                            "home.exact", "home.fuzzy", "home.quickAdd" -> false
+                            else -> null
+                        },
                     )
 
                     Tab.FOCUS -> ModeEntrance(key = deepenHabits) {
@@ -1025,39 +1031,30 @@ fun BufferRoot(
             today = today,
             anchor = quickAddAnchor,
             onDismiss = { quickAddOpen = false },
+            landing = { exact, id -> if (id == null) quickAddLandings[exact] else quickAddCardPositions[exact to id] },
             onCreate = { drafts ->
-                scope.launch {
-                    drafts.forEach { draft ->
-                        val zone = ZoneId.systemDefault()
-                        if (draft.isExact) {
-                            val startMinute = draft.startMinute ?: 9 * 60
-                            val endMinute = draft.endMinute ?: (startMinute + 60)
-                            val start = LocalDateTime.of(
-                                draft.date,
-                                LocalTime.of(startMinute / 60, startMinute % 60),
-                            )
-                            val end = LocalDateTime.of(
-                                draft.date,
-                                LocalTime.of((endMinute / 60) % 24, endMinute % 60),
-                            )
-                            repo.saveExact(
-                                ExactEvent(
-                                    title = draft.title,
-                                    startAt = start.atZone(zone).toInstant().toEpochMilli(),
-                                    endAt = end.atZone(zone).toInstant().toEpochMilli(),
-                                ),
-                            )
-                        } else {
-                            repo.saveFuzzy(
-                                FuzzyEvent(
-                                    title = draft.title,
-                                    earliestEpochDay = draft.date.toEpochDay(),
-                                    latestEpochDay = draft.date.plusDays(2).toEpochDay(),
-                                ),
-                            )
-                        }
-                    }
+                val zone = ZoneId.systemDefault()
+                val exacts = drafts.filter { it.isExact }.map { draft ->
+                    val start = requireNotNull(draft.startAt())
+                    val endMinute = draft.endMinute ?: (start.hour * 60 + start.minute + 60)
+                    val end = draft.date.atStartOfDay().plusMinutes(endMinute.toLong())
+                    ExactEvent(
+                        title = draft.title,
+                        startAt = start.atZone(zone).toInstant().toEpochMilli(),
+                        endAt = maxOf(end, start.plusMinutes(1)).atZone(zone).toInstant().toEpochMilli(),
+                    )
                 }
+                val fuzzies = drafts.filterNot { it.isExact }.map { draft ->
+                    FuzzyEvent(
+                        title = draft.title,
+                        earliestEpochDay = draft.date.toEpochDay(),
+                        latestEpochDay = draft.latestDate.toEpochDay(),
+                    )
+                }
+                val (exactIds, fuzzyIds) = repo.addQuickEvents(exacts, fuzzies)
+                val exactIterator = exactIds.iterator()
+                val fuzzyIterator = fuzzyIds.iterator()
+                drafts.map { if (it.isExact) exactIterator.next() else fuzzyIterator.next() }
             },
         )
 

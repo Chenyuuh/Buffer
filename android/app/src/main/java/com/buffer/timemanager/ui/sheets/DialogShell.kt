@@ -167,6 +167,10 @@ fun BufferDialog(
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     /** 从另一个弹窗里叠开时用：面板接近不透明，避免下层文字透上来。 */
     solidPanel: Boolean = false,
+    scrollContent: Boolean = true,
+    userDismissEnabled: Boolean = true,
+    finishExit: suspend () -> Unit = {},
+    foreground: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp
@@ -196,6 +200,7 @@ fun BufferDialog(
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val currentDismiss by rememberUpdatedState(onDismiss)
+    val currentFinishExit by rememberUpdatedState(finishExit)
     val scene = LocalLiquidDialogScene.current.takeIf { liquid }
     val progress = remember { Animatable(0f) }
     val progressState = remember(progress) { progress.asState() }
@@ -217,7 +222,10 @@ fun BufferDialog(
         if (!closing && dismissable) {
             closing = true
             scope.launch {
-                if (liquid) progress.animateTo(0f, DialogExit) else delay(Motion.Quick.toLong())
+                kotlinx.coroutines.coroutineScope {
+                    launch { currentFinishExit() }
+                    if (liquid) progress.animateTo(0f, DialogExit) else delay(Motion.Quick.toLong())
+                }
                 currentDismiss()
             }
         }
@@ -228,8 +236,8 @@ fun BufferDialog(
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
-            dismissOnClickOutside = dismissable,
-            dismissOnBackPress = dismissable,
+            dismissOnClickOutside = dismissable && userDismissEnabled,
+            dismissOnBackPress = dismissable && userDismissEnabled,
         ),
     ) {
         // 把 Dialog 窗口铺满整屏，否则 fillMaxSize() 只等于 wrap-content 窗口
@@ -253,7 +261,7 @@ fun BufferDialog(
         )
         var panel by remember { mutableStateOf<Rect?>(null) }
         val latestClose by rememberUpdatedState(requestClose)
-        val outsideTap = if (dismissable) Modifier.pointerInput(Unit) {
+        val outsideTap = if (dismissable && userDismissEnabled) Modifier.pointerInput(Unit) {
             detectTapGestures { point ->
                 if (panel?.contains(point) == false) latestClose()
             }
@@ -361,11 +369,11 @@ fun BufferDialog(
                         }
                     }
 
-                    // ---- 内容区（唯一可滚的一段；全弹窗只许这一处 verticalScroll） ----
+                    // ---- 内容区，默认整体滚动，随手记把滚动留给记录列表 ----
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
+                            .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                             .padding(horizontal = 22.dp)
                             .then(if (liquid) Modifier.liquidDialogChild(1, progressState)
                                     else Modifier.dialogChild(1, shown, closing))
@@ -395,6 +403,7 @@ fun BufferDialog(
             }
             }
             }
+            foreground?.invoke()
         }
         }
     }

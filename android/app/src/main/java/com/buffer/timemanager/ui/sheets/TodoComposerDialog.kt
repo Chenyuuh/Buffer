@@ -65,6 +65,7 @@ fun TodoComposerDialog(
     BufferDialog(
         onDismiss = onDismiss,
         title = "随手记",
+        scrollContent = false,
         actions = {
             val dismissDialog = LocalDialogDismiss.current
             LiquidActionRow {
@@ -103,6 +104,7 @@ fun TodoComposerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .heightIn(max = 220.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
