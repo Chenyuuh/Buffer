@@ -1,11 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 78,
-  "versionName": "5.2.5",
+  "versionCode": 79,
+  "versionName": "5.2.6",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.5/Buffer-5.2.5.apk",
-  "sha256": "cc7aa3ae32df03c965efea0309e2d8b2791ec4a81101bae852cc77c66ff8fa62",
-  "sizeBytes": 20721245,
-  "notes": ["发布 5.2.5：识别口语时间窗口，随手记移到首页，拆句结果分流入列"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.5"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.6/Buffer-5.2.6.apk",
+  "sha256": "d9803c306dcf11fbfb0558acf865a7f7ed20699b19f967e48a9a469d1349ad93",
+  "sizeBytes": 20737629,
+  "notes": ["发布 5.2.6：完善口语时间窗口、日期范围和截止时间解析"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.6"
 }
