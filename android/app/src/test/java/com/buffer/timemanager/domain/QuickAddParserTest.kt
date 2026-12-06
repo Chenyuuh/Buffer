@@ -178,4 +178,75 @@ class QuickAddParserTest {
         assertEquals(LocalDate.of(2027, 1, 4), QuickAddParser.parse("1月4日下午两点复查", endOfYear).single().date)
         assertEquals(LocalDate.of(2027, 1, 2), QuickAddParser.parse("这两天写报告", endOfYear).single().latestDate)
     }
+
+    @Test
+    fun `显式天数泛化并计入今天`() {
+        listOf(
+            Triple("这五天准备造模", "造模", 4L),
+            Triple("这5天准备查一下资料", "查资料", 4L),
+            Triple("接下来的五天里整理资料", "整理资料", 4L),
+            Triple("我打算在接下来这五天里整理资料", "整理资料", 4L),
+            Triple("未来十五日核对账单", "核对账单", 14L),
+            Triple("未来５天核对账单", "核对账单", 4L),
+            Triple("接下来两个星期看书", "看书", 13L),
+            Triple("接下来三到五天检查材料", "检查材料", 4L),
+            Triple("今明两日内准备会议资料", "准备会议资料", 1L),
+            Triple("未来三天之内提交材料", "提交材料", 3L),
+            Triple("这些天看一下书", "看书", 2L),
+        ).forEach { (input, title, offset) ->
+            val draft = QuickAddParser.parse(input, today).single()
+            assertEquals(input, title, draft.title)
+            assertEquals(input, today, draft.date)
+            assertEquals(input, today.plusDays(offset), draft.latestDate)
+            assertNull(input, draft.startMinute)
+        }
+    }
+
+    @Test
+    fun `日期范围和截止期限`() {
+        listOf(
+            Triple("从下周三到周五准备交稿", 3L, 5L),
+            Triple("下周三到下周五交稿", 3L, 5L),
+            Triple("明天到后天交稿", 1L, 2L),
+            Triple("12月29日至1月3日复查", 23L, 28L),
+            Triple("后天前提交材料", 0L, 1L),
+            Triple("最晚下周五提交材料", 0L, 5L),
+            Triple("提交材料要在下周五前", 0L, 4L),
+        ).forEach { (input, start, end) ->
+            val draft = QuickAddParser.parse(input, today).single()
+            assertEquals(input, today.plusDays(start), draft.date)
+            assertEquals(input, today.plusDays(end), draft.latestDate)
+            assertNull(input, draft.startMinute)
+            assertEquals(input, if (input.endsWith("复查")) "复查" else if (input.endsWith("交稿")) "交稿" else "提交材料", draft.title)
+        }
+    }
+
+    @Test
+    fun `有任务含义的时间和量词保留在标题`() {
+        listOf("整理这五天的记录", "准备五天用量的材料", "整理最近三天的账单", "买五天线材", "这五天准备工作").forEach { input ->
+            val draft = QuickAddParser.parse(input, today).single()
+            assertEquals(input, input.removePrefix("这五天"), draft.title)
+            assertNull(input, draft.startMinute)
+        }
+    }
+
+    @Test
+    fun `多件事可以相邻地使用不同时间窗口`() {
+        val drafts = QuickAddParser.parse("这五天准备造模然后未来两周整理资料；明天下午两点开会", today)
+        assertEquals(listOf("造模", "整理资料", "开会"), drafts.map { it.title })
+        assertEquals(today.plusDays(4), drafts[0].latestDate)
+        assertEquals(today.plusDays(13), drafts[1].latestDate)
+        assertEquals(today.plusDays(1), drafts[2].date)
+        assertEquals(14 * 60, drafts[2].startMinute)
+    }
+
+    @Test
+    fun `周几钟点和相对时长用同一参照时刻`() {
+        val reference = today.atTime(23, 45)
+        val (relative, deadline) = QuickAddParser.parse("半小时后打电话，明天上午九点复查", today, reference)
+        assertEquals(today.plusDays(1).atTime(0, 15), relative.startAt())
+        assertEquals(today.plusDays(1).atTime(9, 0), deadline.startAt())
+        val weekday = QuickAddParser.parse("周三上午九点复查", today).single()
+        assertEquals(today.plusDays(3).atTime(9, 0), weekday.startAt())
+    }
 }
