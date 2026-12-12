@@ -1,11 +1,13 @@
 {
   "channel": "android-debug",
-  "versionCode": 79,
-  "versionName": "5.2.6",
+  "versionCode": 80,
+  "versionName": "5.2.7",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.6/Buffer-5.2.6.apk",
-  "sha256": "d9803c306dcf11fbfb0558acf865a7f7ed20699b19f967e48a9a469d1349ad93",
-  "sizeBytes": 20737629,
-  "notes": ["发布 5.2.6：完善口语时间窗口、日期范围和截止时间解析"],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.6"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.7/Buffer-5.2.7.apk",
+  "sha256": "6ad2bed6624f58a6fc4b9c962509afb63b6b6fdec938e2722f169c4df77d80d1",
+  "sizeBytes": 20737633,
+  "notes": [
+    "发布v5.2.7：液态玻璃加入真折射透镜（边缘位移/色散/朝向光）"
+  ],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.7"
 }
