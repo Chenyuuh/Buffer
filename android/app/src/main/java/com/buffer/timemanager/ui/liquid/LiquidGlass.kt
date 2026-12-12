@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 val LocalGlassOpacity = compositionLocalOf { 0.82f }
 
@@ -113,44 +114,35 @@ fun Modifier.liquidMaterial(
     val preference = LocalGlassOpacity.current.coerceIn(0f, 1f)
     val fill = (opacity * (0.32f + 0.68f * preference)).coerceIn(0f, 1f)
     val base = if (dark) Color(0xFF131B22) else Color(0xFFF9FBFF)
-    val lens = rememberLiquidLens()
-    if (lens == null) {
-        return clip(shape).background(base.copy(alpha = fill))
-            .glassEdge(shape, edgeAlpha * (0.62f + 0.38f * preference))
-    }
-    // 有整屏壁纸就做真折射：边缘把采样点往外推，色散、朝向光都交给 shader。
-    // 边缘光收一半，避免和 shader 的 rim 叠成两道白圈。
     val frame = LocalLiquidBackdrop.current
-    val origin = remember { mutableStateOf(Offset.Zero) }
-    return onGloballyPositioned {
-        // 弹窗在独立 window 里，positionInWindow 是相对弹窗的；按居中窗口补一个偏移，
-        // 否则采到的是壁纸左上角，颜色会和身后对不上。
-        val pos = it.positionInWindow()
-        val win = it.size
-        val screen = frame?.screenSize
-        val shifted = if (screen != null && win.width > 0 && win.height > 0 &&
-            (win.width != screen.width || win.height != screen.height)
-        ) {
-            Offset(pos.x + (screen.width - win.width) * 0.5f, pos.y + (screen.height - win.height) * 0.5f)
-        } else {
-            pos
-        }
-        // 滚动时位置每帧都变，只在跨过 8px 才写状态，避免把滚动拖成重组风暴。
-        if ((shifted - origin.value).getDistance() > 8f) origin.value = shifted
+    val blurred = frame?.blurred
+    if (blurred != null) {
+        // 真投射：卡片是一块「窗」，把身后那张预模糊的壁纸按自身位置裁出来，
+        // 只在最上面盖一层很薄的中性 veil 保证文字对比，不再用白色底拉成奶黄/奶绿。
+        val position = remember { mutableStateOf(Offset.Zero) }
+        val screen = frame.screenSize
+        val veil = if (dark) Color(0xFF0B1116) else Color(0xFFFDFEFF)
+        return clip(shape)
+            .onGloballyPositioned { position.value = it.positionInWindow() }
+            .drawBehind {
+                val p = position.value
+                drawImage(
+                    image = blurred,
+                    srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                    srcSize = androidx.compose.ui.unit.IntSize(blurred.width, blurred.height),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(
+                        (-p.x).roundToInt(),
+                        (-p.y).roundToInt(),
+                    ),
+                    dstSize = androidx.compose.ui.unit.IntSize(screen.width, screen.height),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                )
+                drawRect(veil.copy(alpha = (0.12f + 0.20f * fill).coerceIn(0f, 0.30f)))
+            }
+            .glassEdge(shape, edgeAlpha * (0.92f + 0.30f * preference))
     }
-        .clip(shape)
-        .drawBehind {
-            drawLiquidLens(
-                lens = lens,
-                origin = origin.value,
-                shape = shape,
-                tint = base,
-                tintAlpha = fill,
-                edgeLight = edgeAlpha,
-                dark = dark,
-            )
-        }
-        .glassEdge(shape, edgeAlpha * (0.34f + 0.22f * preference))
+    return clip(shape).background(base.copy(alpha = fill))
+        .glassEdge(shape, edgeAlpha * (0.62f + 0.38f * preference))
 }
 
 private const val GLASS_AGSL = """

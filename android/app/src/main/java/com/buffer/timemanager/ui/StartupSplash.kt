@@ -98,7 +98,10 @@ fun StartupSplash(
                 fontSize = 38.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 10.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
+                // 深色底上 20% 几乎看不见，深色模式单独提一档
+                color = MaterialTheme.colorScheme.onSurface.copy(
+                    alpha = if (LocalIsDarkTheme.current) 0.46f else 0.20f,
+                ),
             )
             Spacer(Modifier.height(18.dp))
             val accent = MaterialTheme.colorScheme.primary

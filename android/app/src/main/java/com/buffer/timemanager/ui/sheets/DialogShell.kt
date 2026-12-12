@@ -1,5 +1,6 @@
 package com.buffer.timemanager.ui.sheets
 
+import com.buffer.timemanager.ui.liquid.LocalLiquidBackdrop
 import com.buffer.timemanager.ui.liquid.liquidMaterial
 import com.buffer.timemanager.ui.components.LiquidIconButton
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -267,7 +268,11 @@ fun BufferDialog(
             }
         } else Modifier
 
-        CompositionLocalProvider(LocalDialogDismiss provides requestClose) {
+        CompositionLocalProvider(
+            // 弹窗是独立 window，投影采样会错位；这里退回 5.2.6 的平面玻璃
+            LocalLiquidBackdrop provides null,
+            LocalDialogDismiss provides requestClose,
+        ) {
         Box(modifier = Modifier.fillMaxSize().then(outsideTap)) {
             Box(
                 modifier = Modifier.fillMaxSize().drawBehind {

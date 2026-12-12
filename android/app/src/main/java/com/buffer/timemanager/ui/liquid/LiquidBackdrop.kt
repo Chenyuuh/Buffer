@@ -2,7 +2,10 @@ package com.buffer.timemanager.ui.liquid
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.BlurMaskFilter
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Path
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
@@ -35,6 +38,8 @@ import kotlinx.coroutines.withContext
 
 class LiquidBackdropFrame(
     val image: ImageBitmap,
+    /** 同一张壁纸的模糊版：玻璃从这里取色，才是真的「把背景透上来」。 */
+    val blurred: ImageBitmap,
     val screenSize: IntSize,
     val dark: Boolean,
     val foreground: WallpaperForeground,
@@ -63,12 +68,13 @@ fun LiquidBackdropHost(
         }
     }
     val index = hour.toInt() / 2
+    val next = (index + 1) % 12
     val blend = smoothstep(0.875f, 1f, (hour % 2f) / 2f)
-    val palette = Wallpapers[index].blend(Wallpapers[(index + 1) % Wallpapers.size], blend)
+    val palette = Wallpapers[index].blend(Wallpapers[next], blend)
     val (screen, setScreen) = remember { mutableStateOf(IntSize.Zero) }
-    val wallpaper by produceState<LiquidBackdropFrame?>(null, palette, dark, screen) {
+    val wallpaper by produceState<LiquidBackdropFrame?>(null, palette, index, dark, screen) {
         if (screen.width > 0 && screen.height > 0) {
-            value = withContext(Dispatchers.Default) { renderWallpaper(palette, dark, screen) }
+            value = withContext(Dispatchers.Default) { renderWallpaper(palette, dark, screen, index, next, blend) }
         }
     }
     val frame = wallpaper?.takeIf { it.dark == dark }
@@ -110,7 +116,14 @@ private val Wallpapers = listOf(
     Wallpaper(Color(0xFFACBFF1), Color(0xFFC4DAED), Color(0xFF36539D), Color(0xFF7CDDD4)),
 )
 
-private fun renderWallpaper(palette: Wallpaper, dark: Boolean, screen: IntSize): LiquidBackdropFrame {
+private fun renderWallpaper(
+    palette: Wallpaper,
+    dark: Boolean,
+    screen: IntSize,
+    index: Int,
+    next: Int,
+    blend: Float,
+): LiquidBackdropFrame {
     val scale = 700f / maxOf(screen.width, screen.height)
     val width = (screen.width * scale).toInt().coerceAtLeast(1)
     val height = (screen.height * scale).toInt().coerceAtLeast(1)
@@ -119,44 +132,13 @@ private fun renderWallpaper(palette: Wallpaper, dark: Boolean, screen: IntSize):
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     val w = width.toFloat()
     val h = height.toFloat()
-    val top = if (dark) lerp(Color(0xFF091021), palette.accent, 0.34f) else palette.top
-    val bottom = if (dark) lerp(Color(0xFF08121B), palette.bottom, 0.15f) else palette.bottom
-    paint.shader = LinearGradient(0f, 0f, w * 0.42f, h, top.toArgb(), bottom.toArgb(), Shader.TileMode.CLAMP)
+    val top = if (dark) lerp(Color(0xFF091021), palette.accent, 0.30f) else palette.top
+    val bottom = if (dark) lerp(Color(0xFF08121B), palette.bottom, 0.12f) else palette.bottom
+    paint.shader = LinearGradient(0f, 0f, w * 0.28f, h, top.toArgb(), bottom.toArgb(), Shader.TileMode.CLAMP)
     canvas.drawPaint(paint)
 
-    fun glow(x: Float, y: Float, radius: Float, tint: Color, alpha: Float) {
-        paint.shader = RadialGradient(
-            w * x, h * y, maxOf(w, h) * radius,
-            intArrayOf(tint.copy(alpha = alpha).toArgb(), tint.copy(alpha = alpha * 0.46f).toArgb(), tint.copy(alpha = 0f).toArgb()),
-            floatArrayOf(0f, 0.46f, 1f), Shader.TileMode.CLAMP,
-        )
-        canvas.drawPaint(paint)
-    }
-    glow(1.0f, 0.32f, 0.54f, palette.accent, if (dark) 0.57f else 0.28f)
-    glow(-0.06f, 0.72f, 0.54f, palette.light, if (dark) 0.20f else 0.68f)
-    glow(0.78f, 0.05f, 0.34f, if (dark) palette.light else Color.White, if (dark) 0.11f else 0.68f)
-
-    paint.shader = LinearGradient(
-        w * 0.60f, 0f, w, h * 0.42f,
-        palette.accent.copy(alpha = if (dark) 0.46f else 0.34f).toArgb(),
-        palette.accent.copy(alpha = if (dark) 0.16f else 0.10f).toArgb(),
-        Shader.TileMode.CLAMP,
-    )
-    canvas.save()
-    canvas.rotate(-12f, w * 0.82f, h * 0.2f)
-    canvas.drawRoundRect(w * 0.56f, -h * 0.06f, w * 1.22f, h * 0.40f, w * 0.18f, w * 0.18f, paint)
-    canvas.restore()
-
-    paint.shader = LinearGradient(
-        0f, h * 0.72f, w * 0.8f, h,
-        palette.light.copy(alpha = if (dark) 0.20f else 0.55f).toArgb(),
-        palette.light.copy(alpha = if (dark) 0.06f else 0.16f).toArgb(),
-        Shader.TileMode.CLAMP,
-    )
-    canvas.save()
-    canvas.rotate(14f, w * 0.24f, h * 0.82f)
-    canvas.drawRoundRect(-w * 0.30f, h * 0.66f, w * 0.70f, h * 1.06f, w * 0.14f, w * 0.14f, paint)
-    canvas.restore()
+    drawScene(canvas, paint, w, h, palette, dark, index, 1f)
+    if (blend > 0.002f) drawScene(canvas, paint, w, h, palette, dark, next, blend)
 
     // 从实际绘制的壁纸取较不利的亮度，避免只按主色推断文字对比度。
     var backdropLuminance = if (dark) 0f else 1f
@@ -164,7 +146,208 @@ private fun renderWallpaper(palette: Wallpaper, dark: Boolean, screen: IntSize):
         val sample = Color(bitmap.getPixel(column * (width - 1) / 6, row * (height - 1) / 10)).luminance()
         backdropLuminance = if (dark) maxOf(backdropLuminance, sample) else minOf(backdropLuminance, sample)
     }
-    return LiquidBackdropFrame(bitmap.asImageBitmap(), screen, dark, WallpaperForeground(palette.accent, backdropLuminance))
+    val blurred = buildBlurred(bitmap)
+    return LiquidBackdropFrame(
+        bitmap.asImageBitmap(), blurred.asImageBitmap(), screen, dark,
+        WallpaperForeground(palette.accent, backdropLuminance),
+    )
+}
+
+private fun drawScene(canvas: Canvas, paint: Paint, w: Float, h: Float, palette: Wallpaper, dark: Boolean, motif: Int, alpha: Float) {
+    if (alpha < 0.999f) canvas.saveLayerAlpha(0f, 0f, w, h, (alpha * 255f).toInt())
+    val accent = if (dark) palette.accent else palette.accent
+    val light = palette.light
+    val tone = if (dark) 0.55f else 1f
+
+    fun glow(x: Float, y: Float, r: Float, tint: Color, a: Float) {
+        paint.shader = RadialGradient(
+            w * x, h * y, maxOf(w, h) * r,
+            intArrayOf(tint.copy(alpha = a).toArgb(), tint.copy(alpha = a * 0.42f).toArgb(), tint.copy(alpha = 0f).toArgb()),
+            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP,
+        )
+        canvas.drawPaint(paint)
+    }
+    fun disc(x: Float, y: Float, r: Float, tint: Color, a: Float) {
+        paint.shader = null
+        paint.color = tint.toArgb()
+        paint.alpha = (a * 255f * tone).toInt().coerceIn(0, 255)
+        // 大块面要软边：硬圆看起来像 UI 里的卡片
+        paint.maskFilter = if (r >= 0.05f) BlurMaskFilter(w * 0.05f, BlurMaskFilter.Blur.NORMAL) else null
+        canvas.drawCircle(w * x, h * y, w * r, paint)
+        paint.maskFilter = null
+    }
+    fun slab(l: Float, t: Float, r: Float, b: Float, radius: Float, tint: Color, a: Float) {
+        paint.shader = null
+        paint.color = tint.toArgb()
+        paint.alpha = (a * 255f * tone).toInt().coerceIn(0, 255)
+        paint.maskFilter = BlurMaskFilter(w * 0.045f, BlurMaskFilter.Blur.NORMAL)
+        canvas.drawRoundRect(w * l, h * t, w * r, h * b, w * radius, w * radius, paint)
+        paint.maskFilter = null
+    }
+    fun stars(count: Int, a: Float) {
+        paint.shader = null
+        paint.color = Color.White.toArgb()
+        val rnd = java.util.Random((count * 7919 + 17).toLong())
+        for (i in 0 until count) {
+            paint.alpha = (a * (0.35f + rnd.nextFloat() * 0.65f) * 255f).toInt()
+            val r = w * (0.0012f + rnd.nextFloat() * 0.0022f)
+            canvas.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.72f, r, paint)
+        }
+    }
+
+    when (motif) {
+        0 -> { // 午夜靛海：星野 + 一弯月牙，几乎没有块面
+            glow(0.72f, 0.22f, 0.62f, accent, 0.22f * tone)
+            disc(0.74f, 0.20f, 0.085f, light, 0.30f)
+            disc(0.775f, 0.176f, 0.078f, palette.top, 0.92f)
+            stars(58, 0.16f * tone)
+            slab(0f, 0.86f, 1f, 1f, 0.10f, palette.top, 0.20f)
+        }
+        1 -> { // 月下青湾：两层圆润山脊 + 满月
+            glow(0.18f, 0.14f, 0.58f, light, 0.26f * tone)
+            disc(0.18f, 0.14f, 0.10f, light, 0.34f)
+            val ridge = Path()
+            ridge.moveTo(0f, h * 0.74f)
+            ridge.cubicTo(w * 0.24f, h * 0.64f, w * 0.44f, h * 0.80f, w * 0.66f, h * 0.72f)
+            ridge.cubicTo(w * 0.82f, h * 0.66f, w * 0.94f, h * 0.70f, w, h * 0.68f)
+            ridge.lineTo(w, h); ridge.lineTo(0f, h); ridge.close()
+            paint.shader = null; paint.color = accent.toArgb(); paint.alpha = (0.17f * 255f * tone).toInt()
+            canvas.drawPath(ridge, paint)
+            val near = Path()
+            near.moveTo(0f, h * 0.86f)
+            near.cubicTo(w * 0.30f, h * 0.78f, w * 0.52f, h * 0.92f, w * 0.78f, h * 0.84f)
+            near.cubicTo(w * 0.90f, h * 0.80f, w * 0.96f, h * 0.82f, w, h * 0.80f)
+            near.lineTo(w, h); near.lineTo(0f, h); near.close()
+            paint.color = accent.toArgb(); paint.alpha = (0.24f * 255f * tone).toInt()
+            canvas.drawPath(near, paint)
+        }
+        2 -> { // 破晓紫雾：三条横向雾带 + 晨星
+            slab(-0.10f, 0.30f, 1.05f, 0.40f, 0.06f, light, 0.22f)
+            slab(0.12f, 0.47f, 1.10f, 0.56f, 0.06f, light, 0.16f)
+            slab(-0.14f, 0.64f, 1.02f, 0.72f, 0.06f, accent, 0.10f)
+            disc(0.80f, 0.16f, 0.006f, Color.White, 0.75f)
+            glow(0.80f, 0.16f, 0.20f, light, 0.18f)
+            glow(0.12f, 0.86f, 0.50f, accent, 0.14f * tone)
+        }
+        3 -> { // 朝霞：地平线上一轮半日 + 云带
+            glow(0.52f, 0.66f, 0.62f, light, 0.34f * tone)
+            disc(0.52f, 0.66f, 0.19f, light, 0.55f)
+            slab(0f, 0.66f, 1f, 1f, 0.02f, palette.bottom, 0.55f)
+            slab(-0.06f, 0.40f, 0.62f, 0.445f, 0.03f, Color.White, 0.20f)
+            slab(0.58f, 0.50f, 1.06f, 0.545f, 0.03f, Color.White, 0.16f)
+            slab(0.20f, 0.58f, 0.86f, 0.615f, 0.03f, accent, 0.10f)
+        }
+        4 -> { // 晴空：一大块斜切光面
+            canvas.save()
+            canvas.rotate(-16f, w * 0.72f, h * 0.32f)
+            slab(0.46f, -0.10f, 1.20f, 0.52f, 0.10f, Color.White, 0.22f)
+            canvas.restore()
+            glow(0.20f, 0.30f, 0.55f, light, 0.24f)
+            disc(0.18f, 0.20f, 0.055f, Color.White, 0.30f)
+            slab(0.60f, 0.70f, 1.16f, 0.80f, 0.05f, Color.White, 0.20f)
+        }
+        5 -> { // 浅海：三道粗圆弧浪
+            glow(0.30f, 0.18f, 0.55f, light, 0.22f)
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            for ((i, r) in listOf(0.52f, 0.72f, 0.94f).withIndex()) {
+                paint.strokeWidth = w * 0.10f
+                paint.color = if (i == 1) light.toArgb() else Color.White.toArgb()
+                paint.alpha = ((0.14f - i * 0.02f) * 255f * tone).toInt()
+                canvas.drawCircle(w * 0.52f, h * 1.06f, w * r, paint)
+            }
+            paint.style = Paint.Style.FILL
+        }
+        6 -> { // 盛夏：高日 + 放射光
+            glow(0.78f, 0.46f, 0.52f, light, 0.34f * tone)
+            disc(0.78f, 0.46f, 0.085f, Color.White, 0.55f)
+            canvas.save()
+            canvas.rotate(-6f, w * 0.78f, h * 0.46f)
+            for (i in 0 until 6) {
+                canvas.save()
+                canvas.rotate(i * 60f, w * 0.78f, h * 0.46f)
+                slab(0.773f, 0.24f, 0.787f, 0.74f, 0.02f, Color.White, 0.055f)
+                canvas.restore()
+            }
+            canvas.restore()
+            slab(0f, 0.80f, 1f, 1f, 0.04f, accent, 0.09f)
+        }
+        7 -> { // 青柠：几何拼贴
+            slab(0.56f, 0.06f, 1.16f, 0.30f, 0.06f, accent, 0.10f)
+            slab(-0.12f, 0.34f, 0.46f, 0.62f, 0.06f, Color.White, 0.17f)
+            slab(0.30f, 0.58f, 0.94f, 0.86f, 0.06f, accent, 0.08f)
+            val tri = Path()
+            tri.moveTo(w * 0.62f, h * 0.52f); tri.lineTo(w * 1.04f, h * 0.62f); tri.lineTo(w * 0.70f, h * 0.78f)
+            tri.close()
+            paint.shader = null; paint.color = light.toArgb(); paint.alpha = (0.20f * 255f * tone).toInt()
+            canvas.drawPath(tri, paint)
+        }
+        8 -> { // 蜜桃：两个大圆交叠
+            glow(0.34f, 0.42f, 0.66f, light, 0.30f * tone)
+            disc(0.34f, 0.42f, 0.26f, light, 0.30f)
+            disc(0.66f, 0.56f, 0.30f, accent, 0.12f)
+            slab(0f, 0.84f, 1f, 1f, 0.05f, accent, 0.08f)
+        }
+        9 -> { // 晚霞：落日压在地平线
+            glow(0.50f, 0.70f, 0.72f, light, 0.34f * tone)
+            disc(0.50f, 0.72f, 0.24f, light, 0.46f)
+            slab(0f, 0.72f, 1f, 1f, 0.02f, palette.accent, 0.20f)
+            slab(0.06f, 0.50f, 0.70f, 0.545f, 0.03f, Color.White, 0.16f)
+            slab(0.54f, 0.60f, 1.04f, 0.645f, 0.03f, Color.White, 0.12f)
+        }
+        10 -> { // 鸢尾：极光竖带
+            canvas.save()
+            canvas.rotate(-9f, w * 0.5f, h * 0.4f)
+            slab(0.16f, -0.20f, 0.28f, 1.10f, 0.06f, light, 0.16f)
+            slab(0.36f, -0.16f, 0.46f, 1.06f, 0.05f, Color.White, 0.12f)
+            slab(0.58f, -0.22f, 0.70f, 1.14f, 0.06f, accent, 0.12f)
+            slab(0.80f, -0.18f, 0.88f, 1.08f, 0.04f, light, 0.10f)
+            canvas.restore()
+            glow(0.5f, 0.30f, 0.60f, light, 0.16f)
+            stars(22, 0.10f * tone)
+        }
+        11 -> { // 夜航：山脊 + 星 + 小月亮
+            glow(0.64f, 0.18f, 0.55f, accent, 0.20f * tone)
+            disc(0.64f, 0.18f, 0.07f, light, 0.30f)
+            disc(0.672f, 0.164f, 0.064f, palette.top, 0.90f)
+            stars(48, 0.14f * tone)
+            val ridge = Path()
+            ridge.moveTo(0f, h * 0.80f)
+            ridge.lineTo(w * 0.22f, h * 0.68f)
+            ridge.lineTo(w * 0.40f, h * 0.78f)
+            ridge.lineTo(w * 0.58f, h * 0.62f)
+            ridge.lineTo(w * 0.74f, h * 0.76f)
+            ridge.lineTo(w, h * 0.66f)
+            ridge.lineTo(w, h); ridge.lineTo(0f, h); ridge.close()
+            paint.shader = null; paint.color = palette.top.toArgb(); paint.alpha = (0.55f * 255f * tone).toInt()
+            canvas.drawPath(ridge, paint)
+        }
+    }
+    if (alpha < 0.999f) canvas.restore()
+}
+
+/** 预计算一张模糊+提饱和的壁纸：玻璃只从这里取色，避免每帧做全屏模糊。 */
+private fun buildBlurred(src: Bitmap): Bitmap {
+    val smallW = (src.width / 7).coerceAtLeast(8)
+    val smallH = (src.height / 7).coerceAtLeast(8)
+    val small = Bitmap.createScaledBitmap(src, smallW, smallH, true)
+    val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(out)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+    val s = 1.22f
+    val lm = 0.213f; val gm = 0.715f; val bm = 0.072f
+    val inv = 1f - s
+    paint.colorFilter = ColorMatrixColorFilter(
+        floatArrayOf(
+            lm * inv + s, gm * inv, bm * inv, 0f, 0f,
+            lm * inv, gm * inv + s, bm * inv, 0f, 0f,
+            lm * inv, gm * inv, bm * inv + s, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    )
+    canvas.drawBitmap(small, null, android.graphics.Rect(0, 0, src.width, src.height), paint)
+    small.recycle()
+    return out
 }
 
 private fun currentHour(): Float = Calendar.getInstance().run {
