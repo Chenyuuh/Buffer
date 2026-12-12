@@ -1,13 +1,11 @@
 {
   "channel": "android-debug",
-  "versionCode": 80,
-  "versionName": "5.2.7",
+  "versionCode": 81,
+  "versionName": "5.2.8",
   "minSupportedCode": 1,
-  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.7/Buffer-5.2.7.apk",
-  "sha256": "6ad2bed6624f58a6fc4b9c962509afb63b6b6fdec938e2722f169c4df77d80d1",
-  "sizeBytes": 20737633,
-  "notes": [
-    "发布v5.2.7：液态玻璃加入真折射透镜（边缘位移/色散/朝向光）"
-  ],
-  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.7"
+  "apkUrl": "https://github.com/Chenyuuh/Buffer/releases/download/v5.2.8/Buffer-5.2.8.apk",
+  "sha256": "ed6cfc8577dbb3d6bf70b4b0b64d43fc2cb4db0341a77e7c764dcf226ff221dc",
+  "sizeBytes": 20737629,
+  "notes": ["发布v5.2.8：玻璃改成真投射，12 档壁纸各画各的"],
+  "releaseUrl": "https://github.com/Chenyuuh/Buffer/releases/tag/v5.2.8"
 }
